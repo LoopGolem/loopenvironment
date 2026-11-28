@@ -257,9 +257,10 @@ def expected_inventory(verifier):
         base = resource_path(directories.layout.private, resource).name
         with verifier.workspace(resource) as fd:
             inventory[f'private/{base}'] = inventory_entry(os.fstat(fd))
-            for name in os.listdir(fd):
-                require(name in stages[resource] or name == FINAL and bool(final_pins[resource]),
-                        'unexpected_resource_artifact')
+            names = set(os.listdir(fd))
+            enrolled_names = stages[resource].keys() | ({FINAL} if final_pins[resource] else set())
+            require(names <= enrolled_names, 'unexpected_resource_artifact')
+            for name in names:
                 allowed = final_pins[resource] if name == FINAL else {stages[resource][name]}
                 entry = inventory_file(fd, name, verifier.service, 0o600, links=(1, 2))
                 require(entry['pin'] in allowed, 'unexpected_resource_artifact')
