@@ -23,7 +23,6 @@ from time import monotonic, monotonic_ns, time, time_ns
 
 from experiments.objective_registry import RegistryError
 from experiments.registry_operational import POLICY_FILE
-from experiments.registry_storage import trusted_directory
 from experiments.workspace_effect_lab import DATABASE
 from loopbridge.process_boundary import protect_process
 from loopbridge.protocol import unique_object
@@ -34,11 +33,9 @@ from tools.workspace_cross_uid_fixture import (ACTORS, CASES, CHALLENGE, CONTENT
                                                OBJECTIVE_TEXT, PROFILE, Layout, Pipe, WAIT, Window,
                                                desktop_control, serve_control)
 from tools.workspace_cross_uid_flow import Flow, Verifier
+from tools.workspace_cross_uid_paths import CONTROL_ACL, CONTROL_MODE, DESKTOP, SERVICE, THIRD, FixtureDirectories
 
 SOURCE = Path(__file__).resolve().parents[1]
-SERVICE = (980, 980)
-DESKTOP = (1000, 1000)
-THIRD = (65534, 65534)
 CLONE_DMI = Path('/sys/class/dmi/id/product_uuid')
 DMI = re.compile('[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 REVISION = re.compile('[0-9a-f]{40}')
@@ -52,7 +49,7 @@ EXECUTION = 'execution.json'
 EVIDENCE = 'evidence.jsonl'
 INSPECTION = 'inspection.json'
 LIFECYCLE = 'lifecycle.json'
-SCHEMA = 'workspace-cross-uid/1'
+SCHEMA = 'workspace-cross-uid/2'
 # Close anything the launcher/runtime opened after Popen's close_fds step.
 # This runs before importing fixture code or receiving any bootstrap data.
 BOOTSTRAP = ('import os, sys; os.closerange(3, os.sysconf("SC_OPEN_MAX")); '
@@ -63,7 +60,7 @@ EVENT_FIELDS = {
     'run_started': ('fixture linux_isolation wall_deadline monotonic_deadline',),
     'process_started': ('role pid start_ticks uids gids groups no_new_privileges zero_capabilities',),
     'process_exited': ('role pid start_ticks exit_code',),
-    'broker_ready': ('generation pid previous_pid private_fd socket_pin storage_pins',),
+    'broker_ready': ('generation pid previous_pid private_descriptor_verified socket_pin storage_pins',),
     'kernel_ingress': ('generation client_peer service_peer invalid_credential_denied no_ancillary',),
     'non_admitted_peer': ('outcome generation', 'generation peer nominal_errno rpc_code socket_pin'),
     'direct_access': ('case edge outcome', 'case edge outcome executor_pid operation denials'),
@@ -93,11 +90,11 @@ def layout_for(run_id):
     return Layout(registry.BASE / f'loop-d2c2-{run_id}')
 
 
-def json_file(path, *, owner, mode=0o444):
+def json_file(path, *, owner, mode=CONTROL_MODE, acl=CONTROL_ACL, dir_fd=None):
     flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
-    with os.fdopen(os.open(path, flags), 'rb') as stream:
+    with os.fdopen(os.open(path, flags, dir_fd=dir_fd), 'rb') as stream:
         info = check_metadata(os.fstat(stream.fileno()), owner, mode, stat.S_ISREG, 'unsafe_control_file')
-        require(info.st_nlink == 1 and info.st_size <= 32768 and read_acl(stream.fileno()) is None,
+        require(info.st_nlink == 1 and info.st_size <= 32768 and read_acl(stream.fileno()) == acl,
                 'unsafe_control_file')
         raw = stream.read(32769)
     require(len(raw) <= 32768, 'control_file_limit')
@@ -106,12 +103,14 @@ def json_file(path, *, owner, mode=0o444):
     return value
 
 
-def write_json(path, value, *, mode=0o444):
+def write_json(path, value, *, mode=CONTROL_MODE, acl=CONTROL_ACL):
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
     with os.fdopen(os.open(path, flags, mode), 'w') as stream:
         json.dump(value, stream, sort_keys=True, allow_nan=False)
         stream.write('\n')
         stream.flush()
+        if acl is not None:
+            os.setxattr(stream.fileno(), ACCESS_ACL, acl)
         os.fsync(stream.fileno())
 
 
@@ -385,11 +384,13 @@ class Worker:
         return code
 
 
-def socket_metadata(path, service, client_uid):
-    info = check_metadata(path.lstat(), service, 0o620 if client_uid is not None else 0o600,
+def socket_metadata(path, service, client_uid, *, directory):
+    mode = 0o620 if client_uid is not None else 0o600
+    info = check_metadata(os.stat(path.name, dir_fd=directory, follow_symlinks=False), service, mode,
                           stat.S_ISSOCK, 'socket_metadata_changed')
     acl = named_user_acl(client_uid, 6, 2) if client_uid is not None else None
-    require(read_acl(path) == acl, 'socket_acl_changed')
+    require(path_inode(path.lstat()) == path_inode(info) and read_acl(path) == acl
+            and path_inode(path.lstat()) == path_inode(info), 'socket_acl_changed')
     return path_inode(info)
 
 
@@ -398,38 +399,71 @@ def listed_unix_endpoint(path):
         return any(line.split(maxsplit=7)[-1].strip() == str(path) for line in proc if line.strip())
 
 
-def remove_stale_endpoint(path, pin, service, client_uid, *, exited, window=None):
-    require(exited and socket_metadata(path, service, client_uid) == pin, 'stale_endpoint_identity_changed')
-    require(not listed_unix_endpoint(path), 'unix_endpoint_still_listed')
-    try:
-        registry.connect_sentinel(path)
-    except OSError as error:
-        require(error.errno == errno.ECONNREFUSED, 'stale_endpoint_not_proven')
-    else:
-        raise QualificationError('stale_endpoint_has_live_listener')
-    with trusted_directory(path.parent) as directory:
-        require(socket_metadata(path, service, client_uid) == pin and not listed_unix_endpoint(path)
-                and path_inode(os.stat(path.name, dir_fd=directory, follow_symlinks=False)) == pin,
+def remove_stale_endpoint(directories, pin, *, exited, window=None):
+    path = directories.layout.endpoint
+    service = directories.service
+    client_uid = DESKTOP[0] if directories.approved else None
+    with directories.ingress() as directory:
+        require(exited and socket_metadata(path, service, client_uid, directory=directory) == pin,
                 'stale_endpoint_identity_changed')
+        require(not listed_unix_endpoint(path), 'unix_endpoint_still_listed')
+        try:
+            registry.connect_sentinel(path)
+        except OSError as error:
+            require(error.errno == errno.ECONNREFUSED, 'stale_endpoint_not_proven')
+        else:
+            raise QualificationError('stale_endpoint_has_live_listener')
+        require(socket_metadata(path, service, client_uid, directory=directory) == pin
+                and not listed_unix_endpoint(path), 'stale_endpoint_identity_changed')
         if window is not None:
             window.budget()
         os.unlink(path.name, dir_fd=directory)
 
 
+ADMIN_IDENTIFIERS = ('machine_id', 'boot_id', 'source_dmi', 'clone_dmi')
+LOCAL_FIELDS = frozenset((*ADMIN_IDENTIFIERS, 'hostname', 'snapshot', 'credential', 'credentials', 'verifiers',
+                          'policy_contents', 'content', 'text', 'raw_sqlite'))
+
+
+def fixture_projection(marker):
+    if marker is None:
+        return None
+    return dict(revision=marker['revision'], archive_sha256=marker['archive_sha256'],
+                fixture_pins=dict(root=list(marker['root_pin']),
+                                  **{name: list(marker['children'][name])
+                                     for name in ('private', 'ingress', 'challenge')}),
+                identity_checks=dict(boot_matches=True, machine_matches=True, clone_matches=True,
+                                     source_clone_distinct=True))
+
+
+def evidence_fields_safe(value):
+    if isinstance(value, dict):
+        return value.keys().isdisjoint(LOCAL_FIELDS) and all(map(evidence_fields_safe, value.values()))
+    if isinstance(value, (list, tuple)):
+        return all(map(evidence_fields_safe, value))
+    return True
+
+
 class Evidence:
-    def __init__(self, output, *, mode, run_id, secrets=()):
-        self.output, self.mode, self.run_id, self.secrets = output, mode, run_id, tuple(secrets)
+    def __init__(self, output, *, mode, run_id, secrets=(), marker=None):
+        self.output, self.mode, self.run_id = output, mode, run_id
+        self.secrets = (*secrets, *(marker[key] for key in ADMIN_IDENTIFIERS)) if marker else tuple(secrets)
+        self.fixture = fixture_projection(marker)
         self.number = 0
 
     def __call__(self, event, **fields):
         require(any(fields.keys() == set(shape.split()) for shape in EVENT_FIELDS.get(event, ())),
                 'invalid_evidence_event')
+        require(evidence_fields_safe(fields), 'local_fields_in_evidence', result='no_go')
+        if event == 'run_started':
+            require(fields['fixture'] == self.fixture, 'invalid_evidence_fixture')
         number = self.number + 1
         row = dict(schema=SCHEMA, mode=self.mode, run_id=self.run_id, sequence=number, event=event,
                    wall_unix_ns=time_ns(), monotonic_ns=monotonic_ns(), **fields)
         raw = json.dumps(row, sort_keys=True, allow_nan=False)
+        folded = raw.casefold()
         for hidden in (*self.secrets, CONTENT.strip(), DIVERGENT.strip(), OBJECTIVE_TEXT):
-            require(hidden not in raw, 'secret_in_evidence', result='no_go')
+            require(hidden.casefold() not in folded, 'secret_in_evidence', result='no_go')
         self.output.write(raw + '\n')
         self.output.flush()
         self.number = number
@@ -438,14 +472,16 @@ class Evidence:
 class Session:
     def __init__(self, layout, run_id, window, output, *, real, marker=None):
         self.layout, self.run_id, self.window, self.real, self.marker = layout, run_id, window, real, marker
-        self.service = SERVICE if real else (os.geteuid(), os.getegid())
+        require(real == (marker is not None), 'invalid_session_fixture')
+        self.directories = FixtureDirectories(layout, marker=marker)
+        self.service = self.directories.service
         self.uid_acl = DESKTOP[0] if real else None
         self.tokens = {role: token_urlsafe(32) for role in (*ACTORS, 'invalid')}
         if real:
             self.tokens['third'] = self.tokens['other']
         self.verifiers = {subject: sha256(self.tokens[role].encode()).hexdigest() for role, subject in ACTORS.items()}
         self.emit = Evidence(output, mode='actual' if real else 'rehearsal', run_id=run_id,
-                             secrets=(*self.tokens.values(), *self.verifiers.values()))
+                             secrets=(*self.tokens.values(), *self.verifiers.values()), marker=marker)
         self.workers, self.clients, self.totals = [], {}, {}
         self.pins = self.broker = self.previous_pid = None
         self.generation = 0
@@ -453,7 +489,7 @@ class Session:
 
     def start(self):
         if self.real:
-            read_marker(self.layout, self.run_id)
+            require(read_marker(self.layout, self.run_id) == self.marker, 'fixture_manifest_changed')
         self.generation += 1
         self.broker = Worker(self, 'broker')
         pid = self.broker.process.pid
@@ -463,11 +499,12 @@ class Session:
         ready = self.broker.receive()
         require(ready.keys() == {'pins', 'private_fd', 'proof'}
                 and type(ready['private_fd']) is int and ready['private_fd'] > 2, 'invalid_broker_startup')
-        self.endpoint_pin = socket_metadata(self.layout.endpoint, self.service, self.uid_acl)
+        with self.directories.ingress() as directory:
+            self.endpoint_pin = socket_metadata(self.layout.endpoint, self.service, self.uid_acl, directory=directory)
         self.private_fd = ready['private_fd']
         if self.pins is None:
             self.pins = ready['pins']
-            self.verifier = Verifier(self.layout, self.pins, self.service)
+            self.verifier = Verifier(self.directories, self.pins)
         else:
             require(self.pins == ready['pins'], 'restart_pins_changed', result='no_go')
         storage = self.verifier.policy_and_storage()
@@ -480,7 +517,7 @@ class Session:
             finally:
                 os.close(fd)
         self.emit('broker_ready', generation=self.generation, pid=pid, previous_pid=self.previous_pid,
-                  private_fd=self.private_fd, socket_pin=self.endpoint_pin, storage_pins=storage)
+                  private_descriptor_verified=self.real, socket_pin=self.endpoint_pin, storage_pins=storage)
         self.counts(ready['proof'], terminal=False, recovery=True)
         for role in WORKERS:
             if role in ('admin', 'other', 'executor_b') and self.generation > 1:
@@ -524,7 +561,8 @@ class Session:
         elif initial:
             self.admin('challenge_begin')
             path = self.layout.challenge / CHALLENGE
-            pin = socket_metadata(path, SERVICE, THIRD[0])
+            with self.directories.ingress('challenge') as directory:
+                pin = socket_metadata(path, SERVICE, THIRD[0], directory=directory)
             worker = self.client('third')
             result = worker.call(op='third')
             observed = self.admin('snapshot')['proof']['peers']
@@ -602,8 +640,8 @@ class Session:
         self.window.budget()
         self.close_clients()
         if self.real:
-            read_marker(self.layout, self.run_id)
-        remove_stale_endpoint(self.layout.endpoint, self.endpoint_pin, self.service, self.uid_acl,
+            require(read_marker(self.layout, self.run_id) == self.marker, 'fixture_manifest_changed')
+        remove_stale_endpoint(self.directories, self.endpoint_pin,
                               exited=self.broker.process.returncode == -signal.SIGKILL, window=self.window)
         self.emit('stale_endpoint_removed', generation=self.generation, pid=self.previous_pid,
                   endpoint_pin=self.endpoint_pin, verified_exit=True, listener_absent=True)
@@ -645,7 +683,7 @@ class Session:
 
 def run_session(layout, run_id, window, output, *, real, marker=None):
     session = Session(layout, run_id, window, output, real=real, marker=marker)
-    session.emit('run_started', fixture=marker, linux_isolation='pending' if real else 'NOT RUN',
+    session.emit('run_started', fixture=session.emit.fixture, linux_isolation='pending' if real else 'NOT RUN',
                  wall_deadline=window.wall_end, monotonic_deadline=window.monotonic_end)
     result = 'partial'
     try:
@@ -668,7 +706,7 @@ def run_session(layout, run_id, window, output, *, real, marker=None):
         if real:
             write_json(layout.root / LIFECYCLE, dict(pins=session.pins, processes=[
                 dict(role=w.role, identity=w.identity, pid=w.process.pid, exit_code=w.process.returncode)
-                for w in session.workers], endpoint_pin=getattr(session, 'endpoint_pin', None)), mode=0o600)
+                for w in session.workers], endpoint_pin=getattr(session, 'endpoint_pin', None)), mode=0o600, acl=None)
         session.emit('execution_finished', classification=result, gate_E='pending_operator_review' if real else 'NOT RUN')
     return 0 if result in ('pending_operator_review', 'rehearsal_passed') else 1
 

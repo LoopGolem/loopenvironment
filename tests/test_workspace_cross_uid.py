@@ -22,6 +22,7 @@ from tools.workspace_cross_uid import (EVENT_FIELDS, MAX_WINDOW, SCHEMA, Evidenc
 from tools.workspace_cross_uid_fixture import (CASES, CONTENT, DIGEST, NO_CALL, CapabilityClock, Instrumentation,
                                                Layout, Window, admin_command, validate_rpc_command)
 from tools.workspace_cross_uid_operator import decode_mount_path, mount_free, occupants_exited
+from tools.workspace_cross_uid_paths import FixtureDirectories
 
 
 RUN = '0123456789abcdef'
@@ -123,13 +124,16 @@ class ApprovalAndAllowlist(unittest.TestCase):
 
 class CleanupGuards(unittest.TestCase):
     def test_stale_endpoint_requires_exact_inode_exit_and_no_listener(self):
-        service = (os.geteuid(), os.getegid())
         with TemporaryDirectory() as path:
-            endpoint = Path(path) / 'test.sock'
+            layout = Layout(Path(path))
+            layout.private.mkdir(mode=0o700)
+            layout.ingress.mkdir(mode=0o700)
+            directories = FixtureDirectories(layout)
+            endpoint = layout.endpoint
             with bound_listener(endpoint):
                 pin = path_inode(endpoint.lstat())
                 with self.assertRaisesRegex(QualificationError, 'unix_endpoint_still_listed'):
-                    remove_stale_endpoint(endpoint, pin, service, None, exited=True)
+                    remove_stale_endpoint(directories, pin, exited=True)
                 self.assertTrue(endpoint.is_socket())
             with socket.socket(socket.AF_UNIX) as listener:
                 listener.bind(str(endpoint))
@@ -137,8 +141,8 @@ class CleanupGuards(unittest.TestCase):
                 pin = path_inode(endpoint.lstat())
             for tested_pin, exited in ((pin, False), ((0, 0), True)):
                 with self.assertRaisesRegex(QualificationError, 'stale_endpoint_identity_changed'):
-                    remove_stale_endpoint(endpoint, tested_pin, service, None, exited=exited)
-            remove_stale_endpoint(endpoint, pin, service, None, exited=True)
+                    remove_stale_endpoint(directories, tested_pin, exited=exited)
+            remove_stale_endpoint(directories, pin, exited=True)
             self.assertFalse(endpoint.exists())
 
     def test_cleanup_blocks_mounts_and_unreaped_processes(self):

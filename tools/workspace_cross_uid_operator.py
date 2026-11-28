@@ -9,31 +9,31 @@ import re
 import stat
 import subprocess
 import tarfile
-import sqlite3
-from contextlib import closing
+from contextlib import ExitStack
 from time import monotonic, time
 
 from experiments.registry_operational import POLICY_FILE
 from experiments.registry_storage import trusted_directory
-from experiments.workspace_document import FINAL, resource_path, stage_name
+from experiments.workspace_document import FINAL, READ_FLAGS, resource_path, stage_name
 from experiments.workspace_effect_lab import DATABASE
 from loopbridge.service_ingress import ACCESS_ACL, DEFAULT_ACL, named_user_acl, path_inode, read_acl
 from tools import sway_baseline
 from tools.registry_cross_uid import check_metadata, require
-from tools.workspace_cross_uid import (APPROVAL, CHALLENGE, DESKTOP, EVIDENCE, EXECUTION, INSPECTION, LIFECYCLE,
+from tools.workspace_cross_uid import (APPROVAL, DESKTOP, EVIDENCE, EXECUTION, INSPECTION, LIFECYCLE,
                                        MARKER, MAX_WINDOW, PROFILE, REVISION, SERVICE, SNAPSHOT, SOURCE, THIRD,
-                                       json_file, kernel_identity,
+                                       fixture_projection, json_file, kernel_identity,
                                        parse_approval, process_record, read_approval,
                                        read_marker, root_only, run_session, write_json)
 from tools.workspace_cross_uid_fixture import CASES, HEX
 from tools.workspace_cross_uid_flow import Verifier
+from tools.workspace_cross_uid_paths import CONTROL_ACL, CONTROL_MODE, FixtureDirectories
 
 MAX_ARCHIVE = 32 * 1024 * 1024
 
 
-def sha_file(path, *, limit=MAX_ARCHIVE):
+def sha_file(path, *, limit=MAX_ARCHIVE, dir_fd=None):
     flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
-    with os.fdopen(os.open(path, flags), 'rb') as stream:
+    with os.fdopen(os.open(path, flags, dir_fd=dir_fd), 'rb') as stream:
         before = os.fstat(stream.fileno())
         require(stat.S_ISREG(before.st_mode) and before.st_size <= limit, 'unsafe_digest_input')
         result = file_digest(stream, 'sha256').hexdigest()
@@ -140,7 +140,8 @@ def prepare(args, layout):
                   identities=dict(service=list(SERVICE), desktop=list(DESKTOP), third=list(THIRD)))
     write_json(layout.root / MARKER, marker)
     read_marker(layout, args.run_id)
-    print(json.dumps(dict(status='PREPARED / NOT EXECUTED', fixture=marker), sort_keys=True))
+    print(json.dumps(dict(status='PREPARED / NOT EXECUTED', fixture=fixture_projection(marker),
+                          run_id=args.run_id), sort_keys=True))
 
 
 def approve(args, layout):
@@ -204,17 +205,33 @@ def occupants_exited(lifecycle):
         require(current['start_ticks'] != key[1], 'fixture_process_still_live')
 
 
-def expected_inventory(layout, lifecycle):
-    pin = lifecycle['pins']
-    require(pin is not None, 'fixture_pins_unavailable')
-    verifier = Verifier(layout, pin, SERVICE)
+CONTROL_RECORDS = (MARKER, APPROVAL, EXECUTION)
+
+
+def inventory_entry(info):
+    return dict(pin=path_inode(info), mode=stat.S_IMODE(info.st_mode), uid=info.st_uid,
+                gid=info.st_gid, nlink=info.st_nlink)
+
+
+def inventory_file(directory, name, owner, mode, *, acl=None, links=(1,)):
+    named = check_metadata(os.stat(name, dir_fd=directory, follow_symlinks=False),
+                           owner, mode, stat.S_ISREG, 'unexpected_cleanup_metadata')
+    with os.fdopen(os.open(name, READ_FLAGS, dir_fd=directory), 'rb') as stream:
+        info = check_metadata(os.fstat(stream.fileno()), owner, mode, stat.S_ISREG, 'unexpected_cleanup_metadata')
+        require(info.st_nlink in links and read_acl(stream.fileno()) == acl
+                and path_inode(named) == path_inode(info)
+                and path_inode(os.stat(name, dir_fd=directory, follow_symlinks=False)) == path_inode(info),
+                'unexpected_cleanup_file')
+        return inventory_entry(info)
+
+
+def expected_inventory(verifier):
+    directories = verifier.directories
     verifier.policy_and_storage()
     files = {DATABASE, POLICY_FILE}
     stages = {resource: {} for resource in verifier.resources}
-    # Derive exact entries from durable operation IDs. A lookalike basename
-    # with no durable attribution is grounds to retain the whole fixture.
     final_pins = {resource: set() for resource in verifier.resources}
-    with closing(sqlite3.connect((layout.private / DATABASE).as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
+    with verifier.ledger() as db:
         rows = db.execute('SELECT id FROM workspace_attempts').fetchall()
     case_names = {case.scope.attempt_id: name for name, case in CASES.items()}
     for (attempt_id,) in rows:
@@ -225,92 +242,136 @@ def expected_inventory(layout, lifecycle):
             pin = (entry['stage_dev'], entry['stage_ino'])
             stages[resource][stage_name(entry['operation_id'])] = pin
             final_pins[resource].add(pin)
-    require({p.name for p in layout.private.iterdir()} ==
-            files | {resource_path(layout.private, resource).name for resource in verifier.resources},
-            'unexpected_private_artifact')
     inventory = {}
-
-    def record(path, owner, mode, kind):
-        info = check_metadata(path.lstat(), owner, mode, kind, 'unexpected_cleanup_metadata')
-        inventory[str(path.relative_to(layout.root))] = dict(pin=path_inode(info), mode=mode, uid=info.st_uid,
-                                                              gid=info.st_gid, nlink=info.st_nlink)
-
-    for path in (layout.root / name for name in (MARKER, APPROVAL, EXECUTION, LIFECYCLE, EVIDENCE)):
-        record(path, (0, 0), 0o444 if path.name in (MARKER, APPROVAL, EXECUTION) else 0o600, stat.S_ISREG)
-        require(path.lstat().st_nlink == 1 and read_acl(path) is None, 'unexpected_control_artifact')
-    for file in files:
-        path = layout.private / file
-        record(path, SERVICE, 0o600, stat.S_ISREG)
-        require(path.lstat().st_nlink == 1 and read_acl(path) is None, 'unexpected_private_artifact')
+    with directories.root() as root:
+        for name in (*CONTROL_RECORDS, LIFECYCLE, EVIDENCE):
+            mode, acl = (CONTROL_MODE, CONTROL_ACL) if name in CONTROL_RECORDS else (0o600, None)
+            inventory[name] = inventory_file(root, name, directories.owner, mode, acl=acl)
+    with verifier.workspace() as private:
+        enrolled = {resource_path(directories.layout.private, key).name for key in verifier.resources}
+        require(set(os.listdir(private)) == files | enrolled, 'unexpected_private_artifact')
+        inventory['private'] = inventory_entry(os.fstat(private))
+        for name in files:
+            inventory[f'private/{name}'] = inventory_file(private, name, verifier.service, 0o600)
     for resource in verifier.resources:
-        path = resource_path(layout.private, resource)
-        record(path, SERVICE, 0o700, stat.S_ISDIR)
-        for child in path.iterdir():
-            allowed = final_pins[resource] if child.name == FINAL else {stages[resource].get(child.name)}
-            record(child, SERVICE, 0o600, stat.S_ISREG)
-            info = child.lstat()
-            require(path_inode(info) in allowed and info.st_nlink in (1, 2) and read_acl(child) is None,
-                    'unexpected_resource_artifact')
-    for directory, mode in ((layout.private, 0o700), (layout.ingress, 0o710), (layout.challenge, 0o710)):
-        record(directory, SERVICE, mode, stat.S_ISDIR)
+        base = resource_path(directories.layout.private, resource).name
+        with verifier.workspace(resource) as fd:
+            inventory[f'private/{base}'] = inventory_entry(os.fstat(fd))
+            for name in os.listdir(fd):
+                require(name in stages[resource] or name == FINAL and bool(final_pins[resource]),
+                        'unexpected_resource_artifact')
+                allowed = final_pins[resource] if name == FINAL else {stages[resource][name]}
+                entry = inventory_file(fd, name, verifier.service, 0o600, links=(1, 2))
+                require(entry['pin'] in allowed, 'unexpected_resource_artifact')
+                inventory[f'private/{base}/{name}'] = entry
+    for name in ('ingress', 'challenge'):
+        with directories.ingress(name) as fd:
+            require(not os.listdir(fd), 'fixture_ingress_not_empty')
+            inventory[name] = inventory_entry(os.fstat(fd))
     return inventory
 
 
 def cleanup_observation(layout, run_id, *, has_inspection):
     marker = read_marker(layout, run_id)
+    directories = FixtureDirectories(layout, marker=marker)
     mount_free(layout.root)
-    lifecycle = json_file(layout.root / LIFECYCLE, owner=(0, 0), mode=0o600)
+    expected = {*CONTROL_RECORDS, LIFECYCLE, EVIDENCE, 'private', 'ingress', 'challenge'}
+    if has_inspection:
+        expected.add(INSPECTION)
+    with directories.root() as root:
+        require(set(os.listdir(root)) == expected, 'fixture_root_inventory_changed')
+        lifecycle = json_file(LIFECYCLE, owner=directories.owner, mode=0o600, acl=None, dir_fd=root)
+        evidence_sha256 = sha_file(EVIDENCE, dir_fd=root)
     occupants_exited(lifecycle)
     broker = [record for record in lifecycle['processes'] if record['role'] == 'broker']
-    require(broker and not any(layout.ingress.iterdir()) and not any(layout.challenge.iterdir()),
-            'fixture_ingress_not_empty')
+    require(broker and lifecycle['pins'] is not None, 'fixture_pins_unavailable')
     with open('/proc/net/unix') as sockets:
         require(not any(line.split(maxsplit=7)[-1].strip().startswith(str(layout.root) + '/')
                         for line in sockets if line.strip()), 'fixture_has_live_unix_endpoint')
-    expected = {MARKER, APPROVAL, EXECUTION, LIFECYCLE, EVIDENCE, 'private', 'ingress', 'challenge'}
-    if has_inspection:
-        expected.add(INSPECTION)
-    require({p.name for p in layout.root.iterdir()} == expected, 'fixture_root_inventory_changed')
     require(installed_unit() == marker['unit_before_sha256'], 'installed_unit_baseline_changed')
-    return dict(fixture=marker, broker_pids=[record['pid'] for record in broker],
-                identified_processes=len(lifecycle['processes']), all_identified_exited=True,
-                sockets_absent=True, mounts_absent=True, installed_unit_sha256=marker['unit_before_sha256'],
-                evidence_sha256=sha_file(layout.root / EVIDENCE), entries=expected_inventory(layout, lifecycle))
+    verifier = Verifier(directories, lifecycle['pins'])
+    observation = dict(fixture=marker, broker_pids=[record['pid'] for record in broker],
+                       identified_processes=len(lifecycle['processes']), all_identified_exited=True,
+                       sockets_absent=True, mounts_absent=True, installed_unit_sha256=marker['unit_before_sha256'],
+                       evidence_sha256=evidence_sha256, entries=expected_inventory(verifier))
+    return observation, verifier
 
 
 def inspect(args, layout):
-    result = cleanup_observation(layout, args.run_id, has_inspection=False)
-    write_json(layout.root / INSPECTION, result, mode=0o600)
-    print(json.dumps(dict(status='inspection_recorded', inspection=str(layout.root / INSPECTION),
-                          inspection_sha256=sha_file(layout.root / INSPECTION),
-                          evidence_sha256=result['evidence_sha256']), sort_keys=True))
+    result, _ = cleanup_observation(layout, args.run_id, has_inspection=False)
+    write_json(layout.root / INSPECTION, result, mode=0o600, acl=None)
+    public = {key: result[key] for key in ('identified_processes', 'all_identified_exited', 'sockets_absent',
+                                           'mounts_absent', 'installed_unit_sha256', 'evidence_sha256')}
+    print(json.dumps(dict(status='inspection_recorded', run_id=args.run_id,
+                          inspection_sha256=sha_file(layout.root / INSPECTION), **public), sort_keys=True))
+
+
+def remove_inventory(verifier, entries, inspection_sha256):
+    """Preflight all named entries and hold every traversal descriptor before deletion."""
+    directories = verifier.directories
+    layout = directories.layout
+    with ExitStack() as stack:
+        parent = stack.enter_context(directories.parent())
+        root = stack.enter_context(directories.root())
+        parents = {
+            '.': root,
+            'private': stack.enter_context(verifier.workspace()),
+            **{name: stack.enter_context(directories.ingress(name)) for name in ('ingress', 'challenge')},
+            **{f'private/{resource_path(layout.private, resource).name}':
+               stack.enter_context(verifier.workspace(resource)) for resource in verifier.resources},
+        }
+        inventory_entry_check = inventory_file(root, INSPECTION, directories.owner, 0o600)
+        require(sha_file(INSPECTION, dir_fd=root) == inspection_sha256, 'cleanup_inspection_changed')
+        targets = []
+        names = {key: set() for key in parents}
+        for relative, expected in entries.items():
+            path = PurePosixPath(relative)
+            base = str(path.parent)
+            require(path.as_posix() == relative and base in parents and path.name,
+                    'unexpected_cleanup_path')
+            names[base].add(path.name)
+            targets.append((relative, parents[base], path.name, expected))
+        names['.'].add(INSPECTION)
+        mount_free(layout.root)
+        require(all(set(os.listdir(parents[key])) == children for key, children in names.items()),
+                'cleanup_inventory_changed')
+        for relative, fd, name, expected in targets:
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            require(inventory_entry(info) == expected, 'cleanup_entry_changed')
+            if relative not in parents:
+                acl = CONTROL_ACL if relative in CONTROL_RECORDS else None
+                require(inventory_file(fd, name, (expected['uid'], expected['gid']), expected['mode'],
+                                       acl=acl, links=(expected['nlink'],)) == expected, 'cleanup_entry_changed')
+        root_info = os.stat(layout.root.name, dir_fd=parent, follow_symlinks=False)
+        require(path_inode(root_info) == directories.root_pin, 'cleanup_fixture_changed')
+
+        for _, fd, name, expected in sorted(targets, key=lambda entry: -entry[0].count('/')):
+            mount_free(layout.root)
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            # A prior unlink or rmdir can reduce the link count by design.
+            require(inventory_entry(info) | {'nlink': expected['nlink']} == expected, 'cleanup_entry_changed')
+            remove = os.rmdir if stat.S_ISDIR(info.st_mode) else os.unlink
+            remove(name, dir_fd=fd)
+        mount_free(layout.root)
+        require(inventory_file(root, INSPECTION, directories.owner, 0o600) == inventory_entry_check
+                and sha_file(INSPECTION, dir_fd=root) == inspection_sha256
+                and path_inode(os.stat(layout.root.name, dir_fd=parent, follow_symlinks=False)) == directories.root_pin,
+                'cleanup_fixture_changed')
+        os.unlink(INSPECTION, dir_fd=root)
+        os.rmdir(layout.root.name, dir_fd=parent)
 
 
 def cleanup(args, layout):
     require(args.confirm_run == args.run_id and HEX.fullmatch(args.inspection_sha256)
             and args.retained_evidence.is_absolute() and args.retained_evidence.resolve() == args.retained_evidence
             and layout.root not in args.retained_evidence.parents, 'separate_cleanup_decision_required')
-    current = cleanup_observation(layout, args.run_id, has_inspection=True)
-    record = layout.root / INSPECTION
-    require(sha_file(record) == args.inspection_sha256
-            and json_file(record, owner=(0, 0), mode=0o600) == json.loads(json.dumps(current))
-            and sha_file(args.retained_evidence) == current['evidence_sha256'], 'cleanup_evidence_mismatch')
-    for relative, expected in sorted(current['entries'].items(), key=lambda entry: -entry[0].count('/')):
-        path = layout.root / relative
-        # Exact named paths only, after inventory, mount, ownership and inode checks.
-        mount_free(layout.root)
-        with trusted_directory(path.parent) as directory:
-            info = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
-            require(path_inode(info) == expected['pin'] and (info.st_uid, info.st_gid) == (expected['uid'],
-                    expected['gid']) and stat.S_IMODE(info.st_mode) == expected['mode'], 'cleanup_entry_changed')
-            remove = os.rmdir if stat.S_ISDIR(info.st_mode) else os.unlink
-            remove(path.name, dir_fd=directory)
-    mount_free(layout.root)
-    with trusted_directory(layout.root) as directory:
-        require(list(path_inode(os.fstat(directory))) == current['fixture']['root_pin']
-                and sha_file(record) == args.inspection_sha256, 'cleanup_fixture_changed')
-        os.unlink(INSPECTION, dir_fd=directory)
-    layout.root.rmdir()
+    current, verifier = cleanup_observation(layout, args.run_id, has_inspection=True)
+    with verifier.directories.root() as root:
+        require(sha_file(INSPECTION, dir_fd=root) == args.inspection_sha256
+                and json_file(INSPECTION, owner=verifier.directories.owner, mode=0o600,
+                              acl=None, dir_fd=root) == json.loads(json.dumps(current))
+                and sha_file(args.retained_evidence) == current['evidence_sha256'], 'cleanup_evidence_mismatch')
+    remove_inventory(verifier, current['entries'], args.inspection_sha256)
     final = installed_unit()
     require(final == current['installed_unit_sha256'], 'installed_unit_baseline_changed')
     print(json.dumps(dict(status='cleanup_complete', run_id=args.run_id, installed_unit_sha256=final,

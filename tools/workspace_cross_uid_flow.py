@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """Operator-side D.2C.2 scenario runner and independent filesystem/SQLite verification."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import asdict
 from hashlib import sha256
 import os
+from pathlib import Path
 import sqlite3
 import stat
 
 from experiments.registry_operational import POLICY_FILE
 from experiments.registry_rpc import OPAQUE_ID
-from experiments.registry_storage import trusted_directory
-from experiments.workspace_document import FINAL, MAX_CONTENT, READ_FLAGS, resource_path, stage_name
+from experiments.workspace_document import FINAL, MAX_CONTENT, READ_FLAGS, stage_name
 from experiments.workspace_effect_lab import DATABASE
-from loopbridge.service_ingress import DEFAULT_ACL, path_inode, read_acl
+from loopbridge.service_ingress import path_inode, read_acl
 from tools.registry_cross_uid import EXECUTOR, ISSUER, QualificationError, check_metadata, require
 from tools.workspace_cross_uid_fixture import (AUDIT_FIELDS, CASES, CONTENT, DIGEST, EVENT_FIELDS, NO_CALL,
                                                PROBE_ENTRY, STATE_FIELDS, pins_from_wire)
@@ -30,8 +30,8 @@ BOUNDED_STATES = {
 class Verifier:
     """The controller opens named resources and SQLite independently of the broker."""
 
-    def __init__(self, layout, pins, service):
-        self.layout, self.service = layout, service
+    def __init__(self, directories, pins):
+        self.directories, self.service = directories, directories.service
         self.db, self.resources, self.policy = pins_from_wire(pins)
 
     @staticmethod
@@ -39,12 +39,33 @@ class Verifier:
         return dict(device=info.st_dev, inode=info.st_ino, uid=info.st_uid, gid=info.st_gid,
                     mode=oct(stat.S_IMODE(info.st_mode)), nlink=info.st_nlink, size=info.st_size)
 
-    def check_private(self):
-        with trusted_directory(self.layout.private) as fd:
-            info = os.fstat(fd)
-            require(path_inode(info) == self.db.directory and read_acl(fd, DEFAULT_ACL) is None,
-                    'private_pin_changed')
-            check_metadata(info, self.service, 0o700, stat.S_ISDIR, 'private_metadata_changed')
+    def workspace(self, resource=None):
+        return self.directories.workspace(self.db.directory, resource=resource,
+                                          resource_pin=None if resource is None else self.resources[resource])
+
+    def database_metadata(self, fd):
+        info = check_metadata(os.fstat(fd), self.service, 0o600, stat.S_ISREG, 'database_metadata_changed')
+        require(path_inode(info) == self.db.file and info.st_nlink == 1 and read_acl(fd) is None,
+                'database_pin_changed')
+
+    @contextmanager
+    def ledger(self):
+        with self.workspace() as private:
+            fd = os.open(DATABASE, READ_FLAGS, dir_fd=private)
+            try:
+                self.database_metadata(fd)
+                # Anchor the named SQLite file and its rollback journal to the
+                # approved directory. A read-only connection preserves journal checks.
+                uri = Path(f'/proc/self/fd/{private}/{DATABASE}').as_uri() + '?mode=ro'
+                with closing(sqlite3.connect(uri, uri=True, timeout=2)) as db:
+                    db.execute('PRAGMA query_only=ON')
+                    db.row_factory = sqlite3.Row
+                    yield db
+                self.database_metadata(fd)
+                require(path_inode(os.stat(DATABASE, dir_fd=private, follow_symlinks=False)) == self.db.file,
+                        'database_pin_changed')
+            finally:
+                os.close(fd)
 
     def read_file(self, fd, name, limit, *, links):
         with os.fdopen(os.open(name, READ_FLAGS, dir_fd=fd), 'rb') as stream:
@@ -61,40 +82,25 @@ class Verifier:
             return self.metadata(after) | {'sha256': sha256(data).hexdigest()}
 
     def policy_and_storage(self):
-        self.check_private()
-        with trusted_directory(self.layout.private) as fd:
+        with self.workspace() as fd:
             info = self.read_file(fd, POLICY_FILE, 65536, links=1)
             require(info['sha256'] == self.policy.sha256, 'policy_pin_changed')
             with os.fdopen(os.open(DATABASE, READ_FLAGS, dir_fd=fd), 'rb') as db:
-                entry = check_metadata(os.fstat(db.fileno()), self.service, 0o600, stat.S_ISREG,
-                                       'database_metadata_changed')
-                require(path_inode(entry) == self.db.file and entry.st_nlink == 1
-                        and db.read(16) == b'SQLite format 3\0', 'database_pin_changed')
-        for resource, pin in self.resources.items():
-            with trusted_directory(resource_path(self.layout.private, resource)) as fd:
-                self.resource_metadata(fd, pin)
+                self.database_metadata(db.fileno())
+                require(db.read(16) == b'SQLite format 3\0', 'database_pin_changed')
+        for resource in self.resources:
+            with self.workspace(resource):
+                pass
         return dict(database=list(self.db.file), private=list(self.db.directory),
                     resources=self.resources, policy=asdict(self.policy))
 
-    def resource_metadata(self, fd, pin):
-        info = check_metadata(os.fstat(fd), self.service, 0o700, stat.S_ISDIR, 'resource_metadata_changed')
-        require(path_inode(info) == pin and read_acl(fd) is None and read_acl(fd, DEFAULT_ACL) is None,
-                'resource_pin_changed')
-
     def durable(self, name):
-        self.check_private()
         spec = CASES[name].scope
-        path = self.layout.private / DATABASE
-        require(path_inode(path.lstat()) == self.db.file, 'database_pin_changed')
-        uri = path.as_uri() + '?mode=ro'
-        with closing(sqlite3.connect(uri, uri=True, timeout=2)) as db:
-            db.execute('PRAGMA query_only=ON')
-            db.row_factory = sqlite3.Row
+        with self.ledger() as db:
             entry = db.execute('SELECT * FROM workspace_attempts WHERE id=?', (spec.attempt_id,)).fetchone()
             require(entry is not None, 'durable_attempt_missing')
             rows = db.execute('SELECT * FROM workspace_events WHERE attempt_id=? ORDER BY revision',
                               (spec.attempt_id,)).fetchall()
-        require(path_inode(path.lstat()) == self.db.file, 'database_pin_changed')
         require(all(entry['id' if key == 'attempt_id' else key] == value for key, value in asdict(spec).items())
                 and entry['authorizer'] == ISSUER and entry['performer'] == EXECUTOR
                 and entry['request_id'] == CASES[name].request
@@ -107,11 +113,9 @@ class Verifier:
 
     def file(self, name, condition):
         spec = CASES[name].scope
-        path = resource_path(self.layout.private, spec.resource_id)
         entry, _ = self.durable(name)
         stage = stage_name(entry['operation_id'])
-        with trusted_directory(path) as fd:
-            self.resource_metadata(fd, self.resources[spec.resource_id])
+        with self.workspace(spec.resource_id) as fd:
             names = os.listdir(fd)
             require(PROBE_ENTRY not in names, 'unexpected_direct_entry', result='no_go')
             if condition == 'empty':
@@ -142,10 +146,12 @@ class Verifier:
         require(name == 'd3', 'invalid_attribution_fixture')
         before = self.file(name, 'published')
         resource = CASES[name].scope.resource_id
-        with trusted_directory(resource_path(self.layout.private, resource)) as fd:
-            self.resource_metadata(fd, self.resources[resource])
+        stage = stage_name(before['operation'])
+        with self.workspace(resource) as fd:
+            require(self.read_file(fd, stage, MAX_CONTENT, links=2) == before['file'],
+                    'attribution_observation_changed')
             budget()
-            os.unlink(stage_name(before['operation']), dir_fd=fd)
+            os.unlink(stage, dir_fd=fd)
             os.fsync(fd)
         after = self.file(name, 'contradiction')
         require(after['file'] == before['file'] | {'nlink': 1}, 'contradiction_modified_document',
