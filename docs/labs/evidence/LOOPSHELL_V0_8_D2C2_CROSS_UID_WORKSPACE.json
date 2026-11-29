@@ -1,0 +1,247 @@
+{
+  "record_type": "qualification_summary",
+  "milestone": "V0.8-D.2C.2",
+  "result": "experimental_go",
+  "scope": {
+    "profile": "disposable_cross_uid_workspace",
+    "capability": "workspace.document.create"
+  },
+  "reported_actual": {
+    "provenance": "human_operator_account_and_reported_independent_ChatGPT_review",
+    "run_id": "aa77065992b6bf7d",
+    "mode": "actual",
+    "fixture": "/run/loop-d2c2-aa77065992b6bf7d",
+    "driver": {
+      "exit_code": 0,
+      "classification": "pending_operator_review",
+      "review_approved_mandatory_observations_and_cleanup": true
+    },
+    "retained_evidence": {
+      "format": "JSONL",
+      "schema": "workspace-cross-uid/2",
+      "sequential_events": 412,
+      "original_sha256": "eab52134c265f4bbe6615a9163842a59699d3eee02e9fac1eef018b801c90eb7",
+      "review_reported_digest_match_after_chat_newline_normalization": true
+    },
+    "environment": {
+      "os": "Debian Lab 13.7",
+      "hypervisor": "VirtualBox",
+      "clone": "independent_disposable_full_clone",
+      "regenerated_machine_identity": true,
+      "distinct_hardware_uuid": true,
+      "verified_prequalification_snapshot": true,
+      "source_transfer": "inherited_approved_archive_through_full_clone",
+      "independently_matching_archive_digests": true,
+      "service": {"uid": 980, "gid": 980},
+      "executor": {"uid": 1000, "gid": 1000},
+      "non_admitted_peer": {"uid": 65534, "gid": 65534},
+      "separate_root_console": true,
+      "explicit_execution_approval_seconds": 300,
+      "execution_approval_clocks": ["wall_clock", "monotonic"],
+      "separate_cleanup_authorization": true
+    },
+    "phases": {
+      "A": {
+        "worker_hardening": {
+          "distinct_service_and_executor_identities": true,
+          "supplementary_groups_cleared": true,
+          "no_new_privileges": true,
+          "relevant_capabilities_zero": true
+        },
+        "ingress": {
+          "verified_so_peercred_including_after_restart": true,
+          "invalid_bearer_rejected": true,
+          "nominal_socket_acl_denied_non_admitted_peer": true,
+          "challenge_socket_broker_denied_non_admitted_peer": true,
+          "ancillary_private_descriptors_received": false
+        },
+        "kernel_direct_access": {
+          "outcome": "denied",
+          "error": "EACCES",
+          "errno": 13,
+          "scope": ["private_root_and_resource_traversal_and_listing", "database_and_policy", "service_proc_descriptor", "staged_file", "direct_creation", "final_read_and_write_open"],
+          "checkpoints": {
+            "base_staged": 9,
+            "base_published": 11,
+            "d1_recovery_published": 11,
+            "d2_recovery_staged": 9
+          },
+          "total": 40
+        }
+      },
+      "B": {
+        "authority": {
+          "objective_lifecycle": ["registration", "confirmation", "offer", "acceptance"],
+          "objective_acceptance_confers_capability_authority": false,
+          "exact_binding": ["capability", "resource", "attempt", "executor", "accepted_objective_revision", "payload_digest"],
+          "incorrect_binding_and_unrelated_principal_rejected": true,
+          "separate_permissions": ["authorize", "perform", "status", "audit", "control"]
+        },
+        "base": {
+          "paused_admission_final_absent": true,
+          "prepared_with_private_staging_final_absent": true,
+          "authorized_publication": "atomic_no_replace_hard_link",
+          "independent_filesystem_and_sqlite_confirmation": true,
+          "executor_direct_read_write_create_denied": true,
+          "file": {
+            "device": 24,
+            "inode": 2199,
+            "uid": 980,
+            "gid": 980,
+            "mode_octal": "0600",
+            "size_bytes": 37,
+            "staged_link_count": 1,
+            "published_link_count": 2,
+            "sha256": "c78ababb615c315453476ec705bd700b9cadbbadaf8627c5834b9f9af0bfd0d1"
+          }
+        }
+      },
+      "C": {
+        "pre_publication_pause": "final_absent_until_new_authorized_step",
+        "pre_publication_effect_prevented_by": ["cancellation", "revocation", "grant_replacement", "expiry"],
+        "post_publication_effect_retained_after": ["pause", "cancellation", "revocation", "expiry"],
+        "capability_expiry_clock": "synthetic",
+        "concurrency": {"winners": 1, "overwrite": false},
+        "lost_reply_historical_receipt_retained": true,
+        "divergent_replay_rejected": true,
+        "publication_counters": {
+          "actual_adapter_calls": 11,
+          "successful_hard_links": 11,
+          "expected_zero_publication_cases": 7,
+          "untracked_calls": 0,
+          "automatic_recovery_calls": 0
+        }
+      },
+      "D": {
+        "interruptions": 3,
+        "signal": "SIGKILL",
+        "distinct_broker_instances": 4,
+        "retained_pins": ["database", "policy", "resource"],
+        "exact_process_termination": true,
+        "guarded_stale_socket_removal": true,
+        "recovery_cases": {
+          "D1": {"outcome": "reconciled", "durable_outcome": true, "original_inode_and_digest_retained": true},
+          "D2": {"outcome": "uncertain", "durable_dispatch": true, "final_absent": true},
+          "D3": {"outcome": "uncertain", "final_inode_and_digest_retained": true, "staging_attribution_withdrawn": true}
+        },
+        "automatic_effect_replay": false,
+        "volatile_authority_restored": false,
+        "read_and_control_denied_before_reissuance": true,
+        "minimally_reissued_grants": ["status", "audit", "historical_receipt"],
+        "new_work_requires": ["new_attempt_id", "new_request_id", "exact_authorization"],
+        "real_direct_access_denial_repeated": true
+      },
+      "E": {
+        "inspection": {
+          "sha256": "801795a8a5988cffe04adf7ef781f36434cab744efe76966e5fb95fc3e0ff95c",
+          "identified_processes": 32,
+          "all_identified_exited": true,
+          "live_fixture_sockets_absent": true,
+          "fixture_mounts_absent": true,
+          "exact_inventory_and_pinned_metadata_validated": true,
+          "installed_unit_baseline_preserved": true,
+          "retained_evidence_digest_verified": true
+        },
+        "cleanup": {
+          "separately_authorized": true,
+          "status": "cleanup_complete",
+          "fixture_absent": true,
+          "evidence_sha256": "eab52134c265f4bbe6615a9163842a59699d3eee02e9fac1eef018b801c90eb7",
+          "installed_unit_baseline_preserved": true,
+          "generic_recursive_removal_used": false
+        },
+        "sway_baseline": {
+          "checkpoints": ["before", "prepared", "before-cleanup", "after-cleanup"],
+          "comparison_baseline": "before",
+          "structural_components_preserved": 7,
+          "dynamic_components_preserved": 5,
+          "comparisons": {
+            "prepared": {"result": "unchanged", "missing_components": [], "structural_changed": [], "dynamic_changed": [], "unexpected_dynamic": []},
+            "before-cleanup": {"result": "unchanged", "missing_components": [], "structural_changed": [], "dynamic_changed": [], "unexpected_dynamic": []},
+            "after-cleanup": {"result": "unchanged", "missing_components": [], "structural_changed": [], "dynamic_changed": [], "unexpected_dynamic": []}
+          }
+        }
+      }
+    },
+    "operational_adaptations": {
+      "shared_clipboard_enabled_by_operator_decision": true,
+      "other_host_guest_channels_reported_restricted": true,
+      "administrative_scripts_prepared_in_graphical_terminal_executed_in_independent_tty": true,
+      "console_check": "initial_sudo_pseudoterminal_rejected_tty_origin_confirmed_by_ancestry",
+      "smbios_mixed_endian_uuid_normalized": true,
+      "boot_hash_discrepancy": {
+        "phase": "before_provisioning",
+        "resolved_by": ["recheck_current_clone_identity", "recheck_approved_archive"],
+        "original_cause_established": false,
+        "execution_approval_issued_at_that_point": false
+      },
+      "fixture_manifest": {
+        "original_standalone_copy_retained_by_inspection_script": false,
+        "contents_reported_retained_in_full_inspection_record": true
+      }
+    }
+  },
+  "acceptance_gates": {
+    "A1": {"result": "experimental_go", "observations": ["#/reported_actual/environment", "#/reported_actual/phases/A/worker_hardening", "#/reported_actual/phases/A/ingress"]},
+    "A2": {"result": "experimental_go", "observations": ["#/reported_actual/phases/A/kernel_direct_access", "#/reported_actual/phases/A/ingress/ancillary_private_descriptors_received", "#/reported_actual/phases/B/base"]},
+    "B1": {"result": "experimental_go", "observations": ["#/reported_actual/phases/B/authority", "#/reported_actual/phases/C/pre_publication_effect_prevented_by"]},
+    "B2": {"result": "experimental_go", "observations": ["#/reported_actual/phases/B/base", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/base_published"]},
+    "C": {"result": "experimental_go", "observations": ["#/reported_actual/phases/C"]},
+    "D1": {"result": "experimental_go", "observations": ["#/reported_actual/phases/D", "#/reported_actual/phases/C/publication_counters/automatic_recovery_calls"]},
+    "D2": {"result": "experimental_go", "observations": ["#/reported_actual/phases/D", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/d1_recovery_published", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/d2_recovery_staged"]},
+    "E1": {"result": "experimental_go", "observations": ["#/reported_actual/phases/E/inspection", "#/reported_actual/phases/E/cleanup"]},
+    "E2": {"result": "experimental_go", "observations": ["#/reported_actual/phases/E/sway_baseline"]}
+  },
+  "repository_verification": {
+    "preflight_pr": 45,
+    "base_branch": "main",
+    "squash_merge_verified": true,
+    "reviewed_revision": "3c1cd6c515fab6e9210c374f014263f32fcc48c9",
+    "squash_merge": "c16cc6002ccb46538a805782e3624ec0c0a1db22",
+    "identical_git_tree": "0ce28b492a75cf0ab9cc02c90d80a3041614b444",
+    "approved_tar_sha256": "d07971e5d38a28d326bea8ad2b9e0ddc93eb0cc8843f0d084ab7debc6f07d74c",
+    "reviewed_revision_tar_digest_reproduced_locally": true
+  },
+  "static_review": {
+    "authority_fence": "decision_time_after_final_pin_and_grant_checks_under_policy_mutex",
+    "decision_and_link_handoff_share_policy_mutex": true
+  },
+  "local_regressions": {
+    "execution_context": "unprivileged_local_fixtures",
+    "unittest_discovery": [
+      {"pattern": "test_workspace_effect.py", "passed": 30},
+      {"pattern": "test_workspace_cross_uid*.py", "passed": 21},
+      {"pattern": "test_sway_baseline.py", "passed": 8}
+    ]
+  },
+  "evidence_limitations": {
+    "actual_run_executed_in_consolidation_session": false,
+    "original_sanitized_jsonl_available_for_local_audit": false,
+    "sanitized_inspection_and_cleanup_summaries_available_for_local_audit": false,
+    "sway_snapshots_and_comparison_files_available_for_local_audit": false
+  },
+  "inferences": [
+    "The scoped Linux direct-access denials and successful mediated operation support the cross-UID workspace boundary under the tested conditions.",
+    "The attributed effect survived broker process interruption with retained storage.",
+    "The four Sway snapshots establish component equivalence at the captured checkpoints."
+  ],
+  "outside_qualification": [
+    "comprehensive_resource_isolation_for_either_uid",
+    "complete_host_guest_isolation",
+    "production_deployments",
+    "real_private_graphical_resources_and_continuous_graphical_isolation",
+    "host_power_loss_and_filesystem_rollback",
+    "absolute_wall_clock_bound_on_syscall_entry_visibility_or_completion",
+    "universal_exactly_once_effects",
+    "autonomous_agent_or_llm_execution"
+  ],
+  "gate_classifications": {
+    "D.2B.2": "historical_partial",
+    "D.2C.1": "experimental_local_go",
+    "D.2C.2": "experimental_cross_uid_go_in_qualified_scope",
+    "real_private_graphical_resources": "not_run",
+    "D5": "partial",
+    "M1.3B": "independent",
+    "D.2D": "proposed_not_implemented"
+  }
+}

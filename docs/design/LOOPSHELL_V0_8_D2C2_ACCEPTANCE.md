@@ -1,12 +1,16 @@
-# V0.8-D.2C.2 — Proposed cross-UID acceptance matrix
+# V0.8-D.2C.2 — Cross-UID acceptance matrix
 
-**Status: NOT RUN.** D.2C.2 requires an independently authorized disposable
+**Reviewed result — experimental GO within the disposable cross-UID workspace
+profile.** The [qualification report](../labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md#acceptance-gate-mapping)
+maps the operator-supplied observations to the gates below.
+
+D.2C.2 requires an independently authorized disposable
 Debian clone. Use separately identified service and executor identities, an
 approved source revision, a private fixture root, a preprovisioned ingress
 outside that root and a bounded run window. Retain the trusted pins through
 restart. Use the existing [cross-UID preflight](../labs/LOOPSHELL_V0_8_D2B1_CROSS_UID_PREFLIGHT.md)
 as a reference. The workspace capability has its own gate and
-[prepared operator runbook](../labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_PREFLIGHT.md).
+[operator runbook](../labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_PREFLIGHT.md).
 
 | Gate | Required observations |
 | --- | --- |

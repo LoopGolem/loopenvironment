@@ -151,3 +151,8 @@ and publishes a single UTF-8 document in an enrolled disposable resource.
 It records durable intent, independent filesystem evidence and recovery in
 its own pinned database. See the [capability and supervision contract](design/LOOPSHELL_V0_8_D2C1_MEDIATED_WORKSPACE.md)
 and the [local qualification](labs/LOOPSHELL_V0_8_D2C1_MEDIATED_WORKSPACE.md).
+
+D.2C.2 records experimental cross-UID GO for that single capability in a
+disposable Debian Lab workspace. The operator's reviewed run covered Linux
+direct-access denial, a mediated effect, restart reconciliation and guarded
+cleanup. [Cross-UID qualification](labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md)

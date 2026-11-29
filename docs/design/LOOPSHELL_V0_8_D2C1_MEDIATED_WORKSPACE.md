@@ -177,4 +177,5 @@ expected kernel peer for the later cross-UID profile. The local default
 checks the service UID against the caller's UID.
 
 [Local qualification](../labs/LOOPSHELL_V0_8_D2C1_MEDIATED_WORKSPACE.md) ·
-[Proposed cross-UID acceptance matrix](LOOPSHELL_V0_8_D2C2_ACCEPTANCE.md)
+[Cross-UID acceptance matrix](LOOPSHELL_V0_8_D2C2_ACCEPTANCE.md) ·
+[Cross-UID qualification](../labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md)
