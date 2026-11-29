@@ -2,7 +2,8 @@
 
 **Reviewed result — experimental GO within the disposable cross-UID workspace
 profile.** The [qualification report](../labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md#acceptance-gate-mapping)
-maps the operator-supplied observations to the gates below.
+maps the operator's reviewed observations and the audited original
+sanitized source records to the gates below.
 
 D.2C.2 requires an independently authorized disposable
 Debian clone. Use separately identified service and executor identities, an

@@ -6,6 +6,72 @@
     "profile": "disposable_cross_uid_workspace",
     "capability": "workspace.document.create"
   },
+  "source_evidence_audit": {
+    "method": "offline_audit_of_original_sanitized_records_against_approved_driver_and_acceptance_matrix",
+    "run_id": "aa77065992b6bf7d",
+    "archive_sha256": "cadccfeda3b861561dba61f8e337a5a228b2f1778a33e13ab143d4036b5fa5b7",
+    "archive_digest_matched_locally": true,
+    "record_directory_relative_to_summary": "d2c2-aa77065992b6bf7d",
+    "archive_member_bytes_matched": 12,
+    "records_reviewed_for_private_data": 12,
+    "source_files_retained_byte_for_byte": true,
+    "redacted_derivatives": [],
+    "files_sha256": {
+      "evidence.jsonl": "eab52134c265f4bbe6615a9163842a59699d3eee02e9fac1eef018b801c90eb7",
+      "prepared.json": "ecf2927a491c68ef4b1dd999a2684c03d40b18d84c028d32050c11b2e4fb2aee",
+      "inspection-summary.json": "9e165fbf837a8204e841940de8df3aa4558cd3af84113971d822f0baead4b44f",
+      "cleanup.json": "6989c2baa140d5e8cedbb28d08f5296c27106f22383677a86cc7f3541ad4edb9",
+      "sway-before.json": "4667e9bd2e8f66d06504b83dc67770a001f8c2d89bfb912cb13a0495d5bd1c5f",
+      "sway-prepared.json": "4667e9bd2e8f66d06504b83dc67770a001f8c2d89bfb912cb13a0495d5bd1c5f",
+      "sway-before-cleanup.json": "4667e9bd2e8f66d06504b83dc67770a001f8c2d89bfb912cb13a0495d5bd1c5f",
+      "sway-after-cleanup.json": "4667e9bd2e8f66d06504b83dc67770a001f8c2d89bfb912cb13a0495d5bd1c5f",
+      "sway-compare-prepared.json": "1e61890d72135c3bef214e46b9ba13b8a9e86f574e4e57fb9182e9e6e588cfa3",
+      "sway-compare-before-cleanup.json": "1e61890d72135c3bef214e46b9ba13b8a9e86f574e4e57fb9182e9e6e588cfa3",
+      "sway-compare-after-cleanup.json": "1e61890d72135c3bef214e46b9ba13b8a9e86f574e4e57fb9182e9e6e588cfa3",
+      "sway-operator-log.txt": "73fc4192812a08916b56b22957ca0b943490f239981d766360a30e47e67c0211"
+    },
+    "jsonl": {
+      "checked_records": 412,
+      "contiguous_sequence": [1, 412],
+      "validated_schema_mode_run_id_and_event_fields": true,
+      "failure_events": 0,
+      "approval_window": {
+        "all_event_samples_before_both_deadlines": true,
+        "wall_first_to_last_ns": 10348257448,
+        "monotonic_first_to_last_ns": 10348256876,
+        "wall_remaining_at_final_sample_ns": 289416659193,
+        "monotonic_remaining_at_final_sample_ns": 289054777375,
+        "issuance_and_duration_source": "operator_account"
+      },
+      "process_lifecycle": {
+        "matched_starts_and_exits": 32,
+        "matched_by": ["pid", "start_ticks", "role"],
+        "normal_exits": 29,
+        "sigkill_broker_exits": 3
+      },
+      "filesystem_observations": 67,
+      "independently_checked_ledger_projections": 18,
+      "pub_calls_by_broker_generation": [9, 0, 1, 1],
+      "successful_hard_links_by_broker_generation": [9, 0, 1, 1],
+      "expected_zero_publication_cases": ["d2", "occupied", "pre_cancel", "pre_expire", "pre_replace", "pre_revoke", "race_loser"],
+      "recovery_counter_sequences": [4, 267, 289, 316, 338, 366, 388]
+    },
+    "preparation_matches_run_started_projection": true,
+    "inspection_and_cleanup_match_run_and_evidence_sha256": true,
+    "installed_unit_sha256_in_inspection_and_cleanup": "e18d33e6a49cb91f341a1effbd84259b761f1d745f86f2fa8443d00db48d3d6f",
+    "installed_unit_sha256_in_public_preparation_projection": false,
+    "sway": {
+      "all_four_snapshot_files_byte_identical": true,
+      "recomputed_comparisons_match_transferred_records": 3,
+      "comparison_implementation": "tools.sway_baseline.compare",
+      "operator_log_declared_expected_dynamic_changes": [],
+      "operator_log_administrative_tty": "TTY3",
+      "operator_log_confirms_shared_clipboard_enabled": true,
+      "operator_log_return_after_driver_end_seconds_approx": 23799,
+      "intervening_activity_described_in_log": false
+    },
+    "qualification_affecting_discrepancies": []
+  },
   "reported_actual": {
     "provenance": "human_operator_account_and_reported_independent_ChatGPT_review",
     "run_id": "aa77065992b6bf7d",
@@ -182,15 +248,54 @@
     }
   },
   "acceptance_gates": {
-    "A1": {"result": "experimental_go", "observations": ["#/reported_actual/environment", "#/reported_actual/phases/A/worker_hardening", "#/reported_actual/phases/A/ingress"]},
-    "A2": {"result": "experimental_go", "observations": ["#/reported_actual/phases/A/kernel_direct_access", "#/reported_actual/phases/A/ingress/ancillary_private_descriptors_received", "#/reported_actual/phases/B/base"]},
-    "B1": {"result": "experimental_go", "observations": ["#/reported_actual/phases/B/authority", "#/reported_actual/phases/C/pre_publication_effect_prevented_by"]},
-    "B2": {"result": "experimental_go", "observations": ["#/reported_actual/phases/B/base", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/base_published"]},
-    "C": {"result": "experimental_go", "observations": ["#/reported_actual/phases/C"]},
-    "D1": {"result": "experimental_go", "observations": ["#/reported_actual/phases/D", "#/reported_actual/phases/C/publication_counters/automatic_recovery_calls"]},
-    "D2": {"result": "experimental_go", "observations": ["#/reported_actual/phases/D", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/d1_recovery_published", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/d2_recovery_staged"]},
-    "E1": {"result": "experimental_go", "observations": ["#/reported_actual/phases/E/inspection", "#/reported_actual/phases/E/cleanup"]},
-    "E2": {"result": "experimental_go", "observations": ["#/reported_actual/phases/E/sway_baseline"]}
+    "A1": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[2, 17], [265, 274], [314, 323], [364, 373]],
+      "observations": ["#/reported_actual/environment", "#/reported_actual/phases/A/worker_hardening", "#/reported_actual/phases/A/ingress"]
+    },
+    "A2": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[14, 14], [53, 55], [57, 59], [274, 274], [290, 291], [323, 323], [339, 340], [373, 373]],
+      "observations": ["#/reported_actual/phases/A/kernel_direct_access", "#/reported_actual/phases/A/ingress/ancillary_private_descriptors_received", "#/reported_actual/phases/B/base"]
+    },
+    "B1": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[18, 36], [40, 50], [103, 108], [118, 123], [133, 138]],
+      "observations": ["#/reported_actual/phases/B/authority", "#/reported_actual/phases/C/pre_publication_effect_prevented_by"]
+    },
+    "B2": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[37, 39], [51, 59]],
+      "observations": ["#/reported_actual/phases/B/base", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/base_published"]
+    },
+    "C": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[60, 138], [139, 198], [199, 225], [226, 240], [404, 404]],
+      "observations": ["#/reported_actual/phases/C"]
+    },
+    "D1": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[3, 3], [249, 267], [285, 285], [289, 289], [300, 316], [334, 334], [338, 338], [349, 366], [384, 384], [388, 388]],
+      "observations": ["#/reported_actual/phases/D", "#/reported_actual/phases/C/publication_counters/automatic_recovery_calls"]
+    },
+    "D2": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[275, 291], [324, 340], [374, 389], [390, 403]],
+      "observations": ["#/reported_actual/phases/D", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/d1_recovery_published", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/d2_recovery_staged"]
+    },
+    "E1": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[1, 1], [16, 16], [22, 22], [253, 253], [256, 263], [304, 304], [307, 312], [353, 353], [357, 362], [405, 412]],
+      "source_files": ["prepared.json", "inspection-summary.json", "cleanup.json"],
+      "observations": ["#/reported_actual/phases/E/inspection", "#/reported_actual/phases/E/cleanup"]
+    },
+    "E2": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [],
+      "source_files": ["sway-before.json", "sway-prepared.json", "sway-before-cleanup.json", "sway-after-cleanup.json", "sway-compare-prepared.json", "sway-compare-before-cleanup.json", "sway-compare-after-cleanup.json", "sway-operator-log.txt"],
+      "occurs_outside_jsonl": true,
+      "observations": ["#/reported_actual/phases/E/sway_baseline"]
+    }
   },
   "repository_verification": {
     "preflight_pr": 45,
@@ -215,10 +320,11 @@
     ]
   },
   "evidence_limitations": {
-    "actual_run_executed_in_consolidation_session": false,
-    "original_sanitized_jsonl_available_for_local_audit": false,
-    "sanitized_inspection_and_cleanup_summaries_available_for_local_audit": false,
-    "sway_snapshots_and_comparison_files_available_for_local_audit": false
+    "actual_run_rerun_during_source_audit": false,
+    "private_approval_issuance_and_execution_marker_available_for_local_audit": false,
+    "full_fixture_manifest_inspection_inventory_and_pre_run_unit_digest_available_for_local_audit": false,
+    "full_inspection_record_sha256_independently_recomputed": false,
+    "independent_access_to_private_filesystem_and_raw_sqlite_after_cleanup": false
   },
   "inferences": [
     "The scoped Linux direct-access denials and successful mediated operation support the cross-UID workspace boundary under the tested conditions.",

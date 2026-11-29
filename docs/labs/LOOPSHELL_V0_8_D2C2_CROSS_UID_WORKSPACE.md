@@ -7,9 +7,10 @@ operator reported completing the mandatory A–D scenarios, independent review
 through ChatGPT, separately authorized cleanup, and all four Sway checkpoints.
 The review approved all mandatory observations and cleanup.
 
-The actual observations below come from the operator-supplied account of
-that run and its independent review. Codex consolidated the account and
-checked the repository provenance. [Acceptance matrix](../design/LOOPSHELL_V0_8_D2C2_ACCEPTANCE.md) ·
+The source audit checked the original sanitized records against the approved
+driver and all nine acceptance gates. It corroborated the operator's
+reported execution, cleanup and checkpoint outcomes without rerunning the
+experiment. [Acceptance matrix](../design/LOOPSHELL_V0_8_D2C2_ACCEPTANCE.md) ·
 [Operator runbook](LOOPSHELL_V0_8_D2C2_CROSS_UID_PREFLIGHT.md) ·
 [Sanitized machine-readable summary](evidence/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.json)
 
@@ -21,26 +22,51 @@ checked the repository provenance. [Acceptance matrix](../design/LOOPSHELL_V0_8_
 | Environment | Debian Lab 13.7 in an independent, disposable full VirtualBox clone with regenerated machine identity, distinct hardware UUID and a verified pre-qualification snapshot |
 | Identity and approvals | Service 980:980, executor 1000:1000, non-admitted peer 65534:65534, independent root console, explicit 300-second execution approval and separate cleanup authorization |
 | Source transfer | Approved Git TAR inherited through the full clone, with independently matching archive digests |
-| Driver result | Mode `actual`, exit code 0, classification `pending_operator_review` |
-| Original evidence | `workspace-cross-uid/2` sanitized JSONL with 412 sequential events and SHA-256 `eab52134c265f4bbe6615a9163842a59699d3eee02e9fac1eef018b801c90eb7` |
+| Driver result | The operator reported exit code 0. The source JSONL records mode `actual` and final classification `pending_operator_review`, which the reviewed driver maps to exit code 0. |
+| Original evidence | `workspace-cross-uid/2` sanitized JSONL for this run, with 412 sequential events and SHA-256 `eab52134c265f4bbe6615a9163842a59699d3eee02e9fac1eef018b801c90eb7` |
 | Review of the evidence digest | The independent ChatGPT review reported that normalization of chat-transfer newline differences reconstructed the original SHA-256 |
 
-The original sanitized JSONL, sanitized inspection and cleanup summaries,
-and Sway snapshots and comparison files were unavailable to Codex during
-consolidation. This record carries the operator's reported digests and
-outcomes. A byte-level or per-event audit needs the original sanitized JSONL,
-the sanitized inspection and cleanup summaries, and the four sanitized
-component snapshots with their three comparison outputs. Checkpoint
-timestamps, component digests, event identifiers and private records are
-omitted.
+## Source evidence and integrity
 
-## Reported actual observations
+The received compressed archive matched the SHA-256 verified by the operator
+on both VMs,
+`cadccfeda3b861561dba61f8e337a5a228b2f1778a33e13ab143d4036b5fa5b7`.
+Each of the 12 extracted files matched its archive member byte for byte,
+and the original JSONL matched its expected SHA-256 directly. The repository
+retains the 12 reviewed files with their original bytes and records each
+SHA-256 in the machine-readable summary. The archive container stays in the
+local lab records. [Original sanitized records](evidence/d2c2-aa77065992b6bf7d/) ·
+[Per-file digests](evidence/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.json)
+
+The Python audit checked every JSONL row for strict JSON, the exact event
+field sets, contiguous sequence numbers 1–412, the same run ID, schema
+and mode, and no failure event. It correlated process starts and exits,
+RPC decisions, independent filesystem and ledger projections, and
+publication counters with the approved driver's cases. All 412 recorded
+wall-clock and monotonic samples were strictly ordered and before their
+respective approval deadlines. From first to last event, the respective
+spans were 10.348257448 s and 10.348256876 s, leaving at least 289 s on each
+clock at the last sample. The 300-second duration and issuance decision come
+from the operator's account. The sanitized log includes the deadlines and
+observed samples. The private approval and execution marker are outside
+the transfer. [Original JSONL](evidence/d2c2-aa77065992b6bf7d/evidence.jsonl)
+
+The privacy review checked the driver's permitted event fields, nested
+projections, digest and identifier formats, and the interaction log. It
+found no unintended private information requiring a derivative. The
+fixture projection contains the reviewed source identity, directory pins
+and pass flags for clone identity checks. The raw identity values, approval
+record, full administrative manifests, raw SQLite and document contents
+remain outside the repository evidence.
+
+## Audited actual observations
 
 ### Phase A — Linux isolation
 
 **Experimental GO.** The service and executor ran under distinct real
-UID/GID pairs. Their supplementary groups were cleared, no new privileges
-was set, and the relevant Linux capability sets were zero. The authenticated
+UID/GID pairs. Across all 32 worker startups, supplementary groups were
+empty, `NoNewPrivs` was set, and the observed inheritable, permitted,
+effective and ambient capability sets were zero. The authenticated
 RPC exchanges confirmed the expected `SO_PEERCRED` identities, including
 after restart, rejected the invalid bearer and received no ancillary private
 descriptors. The non-admitted peer (65534:65534) hit the nominal socket's ACL
@@ -68,17 +94,18 @@ and published file as a positive control.
 
 **Experimental GO.** The Registry recorded registration, confirmation, an
 objective offer and acceptance. Acceptance alone gave no capability
-authority. The reviewed checks covered the exact capability, resource,
-attempt, executor, accepted objective revision and payload digest, as well
-as principal binding and grant validity. Status, audit, control and
-performance required separate permissions.
+authority. The audit matched denied requests for principal, resource,
+attempt, executor, revision and payload mismatches. The wrong capability
+was rejected as invalid parameters. Status, audit, control and performance
+required separate permissions.
 
 Admission paused with an empty resource. An authorized preparation step
 created private staging while the final name stayed absent. A separate
 authorized step published the file through an atomic no-replace hard link.
 The independent verifier inspected the filesystem and corroborated the
 authenticated audit against durable SQLite dispatch, observation and
-confirmation.
+confirmation. Across A–D the source includes 67 filesystem observations
+and 18 independently checked ledger projections.
 
 | Base file observation | Value |
 | --- | --- |
@@ -101,16 +128,20 @@ concurrent pair produced one winner and retained its inode and digest without
 overwrite. After the RPC reply was discarded, an authorized replay returned
 the historical receipt and a divergent replay was rejected.
 
-The final counters recorded 11 actual adapter publication calls and 11
-successful hard links, seven expected zero-publication cases, zero untracked
-calls and zero automatic recovery publication calls.
+The audit independently summed the last counter snapshot per broker
+generation (9, 0, 1, 1) and matched the driver's final totals. There were
+11 adapter publication calls and 11 successful hard links, with zero
+untracked calls. The seven expected zero-publication cases were
+`pre_cancel`, `pre_revoke`, `pre_replace`, `pre_expire`, `race_loser`,
+`occupied` and `d2`. All recovery counter snapshots were empty.
 
 ### Phase D — Broker interruption and recovery
 
 **Experimental GO.** Three actual `SIGKILL` interruptions spanned four
-distinct broker instances. The run verified exact-process termination and
-guarded stale socket removal and retained the database, policy and resource
-pins across restarts.
+distinct broker instances. The audit matched each interruption to the
+broker's `-9` exit and stale endpoint removal for that broker's pinned
+socket. The database, policy and resource pins matched across all four
+broker-ready records.
 
 | Scenario | Reviewed recovery observation |
 | --- | --- |
@@ -127,41 +158,61 @@ again returned `EACCES` at the D1 and D2 recovery checkpoints.
 
 ### Phase E — Guarded cleanup and Sway baseline
 
-**Experimental GO.** Operator inspection recorded 32 identified processes,
-all exited, with no live fixture sockets or fixture mounts. Inspection
-validated the exact inventory and pinned metadata, verified the retained
-evidence digest and preserved the installed `loopbridge.service` baseline.
-The inspection SHA-256 was
+**Experimental GO.** The audit paired 32 worker starts and 32 exits by
+PID, start ticks and role. There were 29 normal exits and three broker
+`SIGKILL` exits. The preparation projection matched sequence 1. Inspection
+and cleanup matched the run ID and original JSONL digest. The inspection
+summary recorded all identified processes exited, live fixture sockets
+absent and fixture mounts absent. It reported the full inspection record
+SHA-256
 `801795a8a5988cffe04adf7ef781f36434cab744efe76966e5fb95fc3e0ff95c`.
-The separately authorized guarded cleanup returned
-`status: cleanup_complete` and `fixture_absent: true`, with a matching
-evidence SHA-256 and preserved installed-unit baseline. Cleanup used the
-validated inventory without generic recursive removal.
+The separately authorized cleanup returned `cleanup_complete` and
+`fixture_absent: true`. Both summaries recorded the same installed-unit
+digest. The public preparation projection omits the private
+`loopbridge.service` baseline digest. The approved inspection and cleanup
+paths require that baseline to match and validate pinned inventory and
+access rules before exact-entry removal. These checks are supported by the
+successful summaries, the reviewed code and the operator's review. The
+full inspection manifest, inventory and operator authorization remain
+private. [Preparation](evidence/d2c2-aa77065992b6bf7d/prepared.json) ·
+[Inspection summary](evidence/d2c2-aa77065992b6bf7d/inspection-summary.json) ·
+[Cleanup summary](evidence/d2c2-aa77065992b6bf7d/cleanup.json)
 
-The checkpoints were `before`, `prepared`, `before-cleanup` and
-`after-cleanup`. Each of the last three compared against `before` returned
-`result: unchanged` and empty `missing_components`, `structural_changed`,
-`dynamic_changed` and `unexpected_dynamic` lists. All seven structural
-and five dynamic components were present and preserved at every checkpoint.
+The audit recomputed all three comparisons from the four original snapshots
+using the reviewed Sway collector's `compare` function. The four snapshots
+were byte-identical and each contained all seven structural and five dynamic
+component digests. Each recomputed result matched its transferred
+comparison, `unchanged` with empty `missing_components`,
+`structural_changed`, `dynamic_changed` and `unexpected_dynamic` lists.
+The operator log declared no expected dynamic changes, recorded TTY3
+transitions and confirmed the shared clipboard decision. A–D ran between
+the logged switch to TTY3 and the later return. The log places that return
+about six hours and 36 minutes after the final driver event and supplies
+no account of the intervening interval. That interval is outside the
+observed event span and does not affect the checkpoint comparisons.
+[Sway snapshots and comparison files](evidence/d2c2-aa77065992b6bf7d/) ·
+[Operator interaction log](evidence/d2c2-aa77065992b6bf7d/sway-operator-log.txt) ·
 [Comparison methodology](LOOPSHELL_V0_8_D2B1_CROSS_UID_PREFLIGHT.md#baseline-gráfico-para-qualificações-futuras)
 
 ## Acceptance gate mapping
 
-All rows record an experimental GO from operator review for this profile.
-The scenario names D1 through D3 in the run refer to interruption cases
-inside acceptance gate D1.
+All rows retain their reviewed experimental GO for this profile. The
+interruption cases D1–D3 fall under acceptance gate D1. The sequence
+references are inclusive and match line numbers in the original JSONL.
+Phase E runs outside that stream. Sequence 412 ends A–D and leaves E
+pending for operator review. [Original JSONL](evidence/d2c2-aa77065992b6bf7d/evidence.jsonl)
 
-| Gate | Observed evidence |
+| Gate | Audited source evidence |
 | --- | --- |
-| A1 — Linux identities and ingress | [Phase A](#phase-a--linux-isolation) records the actual UID/GIDs, worker hardening, nominal connection, bidirectional peer checks on startup and restart, invalid bearer rejection and UID 65534 denial at the socket ACL and broker. |
-| A2 — Direct resource denial | [Phase A](#phase-a--linux-isolation) records the four groups of kernel denials and the ancillary descriptor check. [Phase B](#phase-b--mediated-environmental-effect) records the trusted verifier's positive file and ledger observations. |
-| B1 — Exact authority | [Phase B](#phase-b--mediated-environmental-effect) records Registry acceptance, the binding and mismatch checks for capability, resource, revision, attempt, executor, principal and digest, and the permission separation. [Phase C](#phase-c--supervision-and-effect-boundary) covers revoked, replaced and expired grants. |
-| B2 — Authorized real effect | [Phase B](#phase-b--mediated-environmental-effect) records empty, staged-only and published observations, the pinned file metadata and digest, and independent SQLite confirmation. [Phase A](#phase-a--linux-isolation) records continued direct-access denial. |
-| C — Fence and supervision | [Phase C](#phase-c--supervision-and-effect-boundary) records the before/after cases, concurrent winner, lost reply, divergent replay and publication counts. |
-| D1 — Interruption and recovery | [Phase D](#phase-d--broker-interruption-and-recovery) records the three kills, exact restart guards, retained pins, reconciled and uncertain outcomes and absence of automatic redispatch. |
-| D2 — Explicit reissuance | [Phase D](#phase-d--broker-interruption-and-recovery) records pre-reissuance denials, individually reissued status, audit and receipt permissions and fresh authorization for a new attempt and request. [Phase A](#phase-a--linux-isolation) records repeat kernel denials. |
-| E1 — Cleanup and installed service preservation | [Phase E](#phase-e--guarded-cleanup-and-sway-baseline) records process exits, socket and mount checks, the exact inventory and metadata validation, retained evidence digest, separate guarded cleanup and installed-unit preservation. |
-| E2 — Revised Sway baseline | [Phase E](#phase-e--guarded-cleanup-and-sway-baseline) records all four snapshots by checkpoint, three unchanged comparisons and all 12 preserved components. |
+| A1 — Linux identities and ingress | Sequences 2–17, 265–274, 314–323 and 364–373 cover worker hardening, startup and restart peer checks. Sequence 17 distinguishes the UID 65534 nominal socket ACL denial from broker admission denial on the challenge socket. |
+| A2 — Direct resource denial | Sequences 14, 274, 323 and 373 record the ancillary descriptor checks. Sequences 55, 59, 291 and 340 give the four kernel probe sets. Sequences 53–54, 57–58, 290 and 339 give the positive file or ledger observations. |
+| B1 — Exact authority | Sequences 18–36 cover Registry acceptance, grant configuration and denied mismatches. Sequences 40–50 cover read, audit, control and performance separation. Sequences 103–108, 118–123 and 133–138 cover revocation, replacement and expiry. |
+| B2 — Authorized real effect | Sequences 37–39 give paused admission with no final name. Sequences 51–59 give preparation, file metadata, the publication receipt, independent file and ledger confirmation, and repeated direct denials. |
+| C — Fence and supervision | Sequences 60–138 cover the pre-link cases, 139–198 the post-link cases, 199–225 concurrency, and 226–240 lost reply and replay. Sequence 404 gives the final totals and seven zero-publication cases. |
+| D1 — Interruption and recovery | Sequence 3 gives initial pins. Sequences 249–267, 300–316 and 349–366 cover the dispatch edges, interruptions, stale socket guards, and same pins across distinct brokers. Sequences 285, 334 and 384 give durable outcomes. Sequences 267, 289, 316, 338, 366 and 388 show zero recovery calls and links. |
+| D2 — Explicit reissuance | Sequences 275–291, 324–340 and 374–389 cover disabled volatile authority, narrow status, audit and receipt reissuance, and repeat kernel denials in D1 and D2. Sequences 390–403 cover fresh attempt and request identity and exact authorization. |
+| E1 — Cleanup and installed service preservation | Sequence 1 matches the preparation record. Process exit rows are at 16, 22, 253, 256–263, 304, 307–312, 353, 357–362 and 405–411. Preparation, inspection and cleanup share the run ID. Inspection and cleanup agree on the evidence and installed-unit digests. [Inspection summary](evidence/d2c2-aa77065992b6bf7d/inspection-summary.json) · [Cleanup summary](evidence/d2c2-aa77065992b6bf7d/cleanup.json) |
+| E2 — Revised Sway baseline | The four snapshots, three comparison files and interaction log carry this gate outside the JSONL. All 12 component digests and all comparison results matched. [Sway records](evidence/d2c2-aa77065992b6bf7d/) |
 
 ## Repository verification and static review
 
@@ -186,11 +237,12 @@ visibility and completion. The classification applies to this
 decision-time authority fence. [D.2C.1 contract](../design/LOOPSHELL_V0_8_D2C1_MEDIATED_WORKSPACE.md) ·
 [Runbook timing and interruption protocol](LOOPSHELL_V0_8_D2C2_CROSS_UID_PREFLIGHT.md#execute-only-after-independent-operator-authorization)
 
-The source and runbook describe the expected observations and their event
-types. The gate mapping records the reviewed outcomes supplied by the
-operator.
+The driver, collector, experimental service and test trees used for local
+review match the approved revision. The source audit corroborated the
+prior report's gate outcomes, counters and digests. It added measured
+execution timing, exit classifications and file-level provenance.
 
-## Local regressions
+## Local regressions during initial consolidation
 
 The following unprivileged suites passed in the consolidation worktree.
 The cross-UID driver rehearsal used the same local UID for both peers.
@@ -226,8 +278,8 @@ captured points.
   remains inconclusive. The operator had yet to authorize execution.
 - The inspection script omitted a standalone copy of the original fixture
   manifest. The operator reported that its contents are retained inside
-  the full inspection record. That embedded record is the available source
-  for the manifest contents.
+  the private full inspection record. The sanitized transfer contains
+  the fixture projection and the full inspection record's reported digest.
 - Direct denial covers the probed fixture resources and tested process
   identities. Comprehensive resource isolation for either UID and
   production deployment remain unqualified.

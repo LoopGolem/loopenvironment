@@ -1,0 +1,17 @@
+{
+  "schema": "sway-baseline/1",
+  "components": {
+    "compositor": "bed959073046d452c79b3ac31fee001c724253ce9d1aa23f708b86b66089133e",
+    "ipc_socket": "9ad27171e87cb6c97a8c41c3b2500bfa48ec00f1ff95594ac954374ecae009b2",
+    "version": "40aecfcf9144b95840ac96650f94bef44890a7d81b1914b2402ffd75e3928b6e",
+    "config_file_identity": "73fcd28d7e4c3b0ca7c9232ad9e04c8a620ff311e097290155a17386f17a1849",
+    "config_file_content": "9714154c015d611a4e2ed8d6a702ded72eb2ca1e2c95e3f23715d003f1009520",
+    "loaded_config": "9714154c015d611a4e2ed8d6a702ded72eb2ca1e2c95e3f23715d003f1009520",
+    "output_identity": "7071e4b8e231e6776d31ddcd57dcbe6f442a797d4461d4db39139e78eb4f1e22",
+    "workspaces": "0df994084f3161efedf05073e2be8f12ae34d42bfdcae338fcc3b850be28c8d3",
+    "focus": "5cb6b13d2739f029e2e9b5290f621eb39b76e0f88f6645022e9faaf08cb7d12f",
+    "containers_and_visual_state": "77fef1e9e8efbe31b4bc00f45ef19212f654ccc673a8e80463016e98ed1bc7b4",
+    "output_modes_and_geometry": "b9c252c19673a19c3ac31ae7041acd62235c0bc42d677820e932487e765d8dfe",
+    "output_state": "16bbe1cfcc2a6be832af9d0b24c061ea08c5b759a25379297b1d0b12c9d9ece7"
+  }
+}
