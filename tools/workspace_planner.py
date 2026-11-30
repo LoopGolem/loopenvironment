@@ -7,7 +7,7 @@ from typing import Protocol
 
 from experiments.registry_rpc import OPAQUE_ID, _matches
 from experiments.workspace_document import CAPABILITY
-from experiments.workspace_tasks import content_digest, document_directive
+from experiments.workspace_tasks import content_digest
 from loopbridge.protocol import Fault
 
 
@@ -35,10 +35,22 @@ class Planner(Protocol):
         """Produce a candidate JSON object. The executor validates it independently."""
 
 
+def literal_content(objective):
+    prefix, _, content = objective.partition(':')
+    if prefix.strip().casefold() == 'create a document containing':
+        return content.removeprefix(' ')
+
+
 class DeterministicPlanner:
+    def assess(self, objective, contract):
+        content = literal_content(objective)
+        effects = contract['independently_verified_effects']
+        if content and any(effect['sha256'] == content_digest(content) for effect in effects):
+            return {'outcome': 'completed'}
+
     def plan(self, objective, capabilities, context):
         context.remaining()
-        content = document_directive(objective)
+        content = literal_content(objective)
         if content is None:
             return {'outcome': 'unsupported_objective'}
         if not content.strip():

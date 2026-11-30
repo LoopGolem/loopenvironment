@@ -62,7 +62,7 @@ class ModelAdapter(unittest.TestCase):
         with fake_provider(proposed) as (planner, seen), self.profile() as (
                 executor, _, _, objective, _, _, final):
             verdict = run_task(executor, objective, planner)
-            self.assertEqual(verdict['outcome'], 'completed')
+            self.assertEqual(verdict['outcome'], 'awaiting_assessment')
             self.assertEqual(final.read_text(), CONTENT)
             (path, authorized, request, observed), = seen
             self.assertEqual(path, '/v1/chat/completions')
@@ -89,12 +89,13 @@ class ModelAdapter(unittest.TestCase):
                 self.assertNotIn(KEY, json.dumps(result))
                 self.assertFalse(final.exists())
 
-    def test_valid_proposal_cannot_change_literal_task_content(self):
+    def test_unrelated_plan_confirms_effect_without_assessing_objective(self):
         with fake_provider(lambda ctx: proposed(ctx, 'Different document text.')) as (
                 planner, _), self.profile() as (executor, _, _, objective, _, _, final):
             result = run_task(executor, objective, planner)
-            self.assertEqual(result['outcome'], 'authorization_denied')
-            self.assertFalse(final.exists())
+            self.assertEqual(result['outcome'], 'awaiting_assessment')
+            self.assertIsNone(result['contract']['objective_assessment'])
+            self.assertEqual(final.read_text(), 'Different document text.')
 
     def test_blocked_transport_times_out_and_can_be_cancelled(self):
         release = Event()

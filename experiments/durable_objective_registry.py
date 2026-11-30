@@ -209,12 +209,13 @@ class SQLiteRegistry(Registry):
         self._check_storage()
         db.commit()
 
-    def _check_schema(self, db):
+    def _check_schema(self, db, *, schema=None):
         if (db.execute('PRAGMA user_version').fetchone() != (SCHEMA_VERSION,)
                 or db.execute('PRAGMA application_id').fetchone() != (self.application_id,)):
             raise RegistryError(Error.INVALID_STORAGE)
         objects = db.execute("SELECT type, name, sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'")
-        expected = {('table', name, ' '.join(sql.split())) for name, sql in self.schema.items()}
+        schema = self.schema if schema is None else schema
+        expected = {('table', name, ' '.join(sql.split())) for name, sql in schema.items()}
         if {(kind, name, ' '.join(sql.split()) if sql else None) for kind, name, sql in objects} != expected:
             raise RegistryError(Error.INVALID_STORAGE)
 

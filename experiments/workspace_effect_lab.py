@@ -16,11 +16,13 @@ from experiments.registry_storage import _initialize_database
 from experiments.workspace_document import (CAPABILITY, DestinationExists, DocumentCreate, Observation,
                                             ResourceConflict, valid_pin)
 from experiments.workspace_effect_storage import AUDIT_PAGE, MAX_TTL, OPEN, Attempt, Scope, WorkspaceRegistry
-from experiments.workspace_tasks import (BINDING, POLICY_PREFIX, VERSION as TASK, Delegation, TaskAuthority,
+from experiments.workspace_tasks import (BINDING, LEGACY as LEGACY_TASK, POLICY_PREFIX, VERSION as TASK,
+                                         Delegation, TaskAuthority,
                                          catalogue, project, validate_binding)
 from loopbridge.authority import fail
 from loopbridge.broker import Server
 from loopbridge.service_ingress import CrossUIDIngress, PeerAdmission, bound_listener
+from loopbridge.task_contract import OperatorReport, valid_digest
 
 VERSION = 'workspace-effect/1'
 DATABASE = 'workspace-effect.sqlite3'
@@ -153,9 +155,11 @@ class WorkspaceEffects:
             if params.keys() != SCHEMA['effect.authorize'] | {'environment_id', 'digest'}:
                 fail('invalid_params', -32602)
             _validate('effect.authorize', {key: params[key] for key in SCHEMA['effect.authorize']})
-            if not _matches(OPAQUE_ID, params['environment_id']):
+            if not _matches(OPAQUE_ID, params['environment_id']) or not valid_digest(params['digest']):
                 fail('invalid_params', -32602)
             return self._admit(connection, params, task=True)
+        if method == 'task.report':
+            return self._task_report(connection, params)
         if method == 'task.status':
             _validate('effect.status', params)
             return self._observe(connection, 'audit', params['attempt_id'], None, task=True)
@@ -165,9 +169,37 @@ class WorkspaceEffects:
             validate_binding(params)
             with self.access.identity_snapshot() as (bound, enrolled), \
                     self.registry.workspace_transaction(write=False) as tx:
-                policy, _ = self.tasks.require(tx, enrolled, bound(connection), params)
+                policy = self.tasks.require(tx, enrolled, bound(connection), params)
+                if not tx.task_contract:
+                    fail('task_storage_unavailable', -32067)
                 return catalogue(policy)
         fail('method_not_found', -32601)
+
+    def _task_report(self, connection, params):
+        if (params.keys() != BINDING | {'attempt_id', 'environment_id', 'assessment'}
+                or not all(_matches(OPAQUE_ID, params[key]) for key in ('attempt_id', 'environment_id'))):
+            fail('invalid_params', -32602)
+        validate_binding(params)
+        try:
+            report = OperatorReport.parse(params['assessment'])
+        except ValueError:
+            fail('invalid_assessment', -32602)
+        with self.access.identity_snapshot() as (bound, enrolled), self.registry.workspace_transaction() as tx:
+            actor, attempt = self._lookup(tx, bound, connection, params['attempt_id'])
+            self.access._verify(RegistryRequest(connection, report.reason, None))
+            scope = attempt.scope
+            policy = self.tasks.require(tx, enrolled, actor, params)
+            if ((scope.objective_id, scope.accepted_revision, scope.executor_id, attempt.performer)
+                    != (params['objective_id'], params['accepted_revision'], params['executor_id'], actor)
+                    or params['environment_id'] != policy.environment_id
+                    or tx.history(attempt, 0)[0].reason != policy.provenance):
+                fail('denied')
+            self._grant(tx, actor, 'audit', scope)
+            if tx.latest(attempt).state in OPEN:
+                fail('invalid_state', -32043)
+            if not tx.task_report(attempt, report):
+                fail('request_conflict', -32044)
+        return dict(id=attempt.id, recorded=True)
 
     def _admit(self, connection, params, *, task=False):
         data = self.adapter.validate_request(params['content'])
@@ -184,6 +216,8 @@ class WorkspaceEffects:
                     reason = None
                     if task:
                         policy = self.tasks.authorize(tx, enrolled, actor, scope, params)
+                        if not tx.task_contract:
+                            fail('task_storage_unavailable', -32067)
                         actor, reason = policy.grant_issuer, policy.provenance
                         prior = tx.task_attempt(scope, POLICY_PREFIX)
                         if prior is not None:
@@ -205,6 +239,9 @@ class WorkspaceEffects:
                             fail('denied')
                     attempt, receipt = self._record_admission(
                         tx, enrolled, actor, scope, request_id, ttl, len(data), reason)
+                    if task:
+                        expected = policy.criterion.for_binding(params) if policy.criterion else None
+                        tx.create_task(attempt, policy.objective_issuer, expected)
             except Exception as error:
                 # An ambiguous commit may have retained the attempt. Preserve its
                 # read scope for reconciliation, without ever replaying publication.
@@ -272,7 +309,6 @@ class WorkspaceEffects:
                 admission = tx.history(attempt, 0)[0]
                 if not admission.reason or not admission.reason.startswith(POLICY_PREFIX):
                     fail('denied')
-                _, objective = tx.objective_details(attempt.scope.objective_id)
                 authority_failure = None
                 if event.supervision == 'paused':
                     advance_deadline = max((
@@ -280,7 +316,8 @@ class WorkspaceEffects:
                         if scope == attempt.scope and action in ADVANCE and enrolled(principal)
                     ), default=None)
                     authority_failure = self._authority_failure(tx, attempt, admission, enrolled, advance_deadline)
-                view = project(attempt, event, admission, *tx.effect_evidence(attempt), objective=objective,
+                view = project(attempt, event, admission, *tx.effect_evidence(attempt),
+                               task_row=tx.task_contract_row(attempt),
                                authority_failure=authority_failure)
             elif permission == 'audit':
                 events = tx.history(attempt, after)
@@ -535,13 +572,22 @@ class WorkspaceBroker(RegistryLabBroker):
                 raise ValueError('invalid_task_delegation')
             self.effects.tasks = TaskAuthority(delegation)
             self.effects.tasks.validate(self.effects)
-        self.versions = self.wire_versions = (REGISTRY, VERSION, TASK)
+        self.versions = self.wire_versions = (REGISTRY, VERSION, TASK, LEGACY_TASK)
 
     def audit_request(self, connection, version, method, outcome):
         # The workspace ledger contains bounded, sanitized decisions.
         pass
 
     def handle_request(self, connection, version, method, params):
+        if version == LEGACY_TASK and method != 'auth':
+            self.access.require(connection)
+            if method != 'task.status':
+                fail('method_not_found', -32601)
+            view = self.effects.dispatch(connection, method, params, task=True)
+            if view['admission_version'] != LEGACY_TASK:
+                fail('denied')
+            return {key: value for key, value in (view | {'version': LEGACY_TASK}).items()
+                    if key not in ('contract', 'admission_version')}
         if version in (VERSION, TASK) and method != 'auth':
             self.access.require(connection)
             if version == TASK and self.effects.tasks is None and method != 'task.status':

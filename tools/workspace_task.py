@@ -37,25 +37,34 @@ class Client:
             yield rpc
 
 
+
+def accept_objective(client, objective_id, context):
+    with client.connect(REGISTRY, context.remaining()) as registry:
+        objective = registry.call('objective.status', objective_id=objective_id)
+        if objective['state'] == 'offered':
+            registry.timeout = context.remaining()
+            accepted = registry.call('objective.respond', request_id=token_hex(16),
+                                     objective_id=objective_id, expected_revision=objective['revision'],
+                                     decision='accept')
+            objective.update(accepted)
+        return objective
+
+
+def objective_binding(objective, objective_id):
+    return dict(objective_id=objective_id, executor_id=objective['executor_id'],
+                accepted_revision=objective['revision'])
+
+
 def run_task(client, objective_id, planner: Planner, *, timeout=30, cancelled=None, paused=False):
     context = PlanningContext(monotonic() + timeout, cancelled if cancelled is not None else Event())
     result = dict(version=VERSION, task_id=objective_id, objective_id=objective_id)
     phase = 'objective'
     try:
-        with client.connect(REGISTRY, context.remaining()) as registry:
-            objective = registry.call('objective.status', objective_id=objective_id)
-            if objective['state'] == 'offered':
-                registry.timeout = context.remaining()
-                accepted = registry.call('objective.respond', request_id=token_hex(16),
-                                         objective_id=objective_id, expected_revision=objective['revision'],
-                                         decision='accept')
-                objective.update(accepted)
-            if objective['state'] != 'accepted':
-                return result | dict(outcome={'expired': 'expired', 'withdrawn': 'cancelled'}.get(
-                    objective['state'], 'authorization_denied'), reason='objective_unavailable')
-
-        binding = dict(objective_id=objective_id, executor_id=objective['executor_id'],
-                       accepted_revision=objective['revision'])
+        objective = accept_objective(client, objective_id, context)
+        if objective['state'] != 'accepted':
+            return result | dict(outcome={'expired': 'expired', 'withdrawn': 'cancelled'}.get(
+                objective['state'], 'authorization_denied'), reason='objective_unavailable')
+        binding = objective_binding(objective, objective_id)
         result.update(binding)
         with client.connect(VERSION, context.remaining()) as rpc:
             offered = rpc.call('task.catalogue', **binding)
@@ -84,7 +93,17 @@ def run_task(client, objective_id, planner: Planner, *, timeout=30, cancelled=No
                     if error.message not in ('stale_revision', 'invalid_state', 'effect_boundary_closed'):
                         raise
             rpc.timeout = context.remaining()
-            return rpc.call('task.status', attempt_id=attempt_id)
+            view = rpc.call('task.status', attempt_id=attempt_id)
+            assess = getattr(planner, 'assess', None)
+            assessment = (assess(objective['text'], view['contract'])
+                          if assess and view['outcome'] == 'awaiting_assessment' else None)
+            if assessment is not None:
+                rpc.timeout = context.remaining()
+                rpc.call('task.report', **binding, environment_id=offered['environment_id'],
+                         attempt_id=attempt_id, assessment=assessment)
+                rpc.timeout = context.remaining()
+                view = rpc.call('task.status', attempt_id=attempt_id)
+            return view
     except PlanningStopped as stopped:
         if phase == 'advancing':
             return result | dict(outcome='uncertain', reason='observation_interrupted')
@@ -154,7 +173,7 @@ def main(argv=None):
     except (AssertionError, EOFError, Fault, GetPassWarning, OSError, ValueError):
         result = dict(version=VERSION, outcome='failed', reason='client_request_failed')
     print(json.dumps(result, indent=None if getattr(args, 'planner', None) == 'relay' else 2))
-    return int(result['outcome'] not in ('completed', 'paused', 'in_progress'))
+    return int(result['outcome'] not in ('completed', 'paused', 'in_progress', 'awaiting_assessment'))
 
 
 if __name__ == '__main__':

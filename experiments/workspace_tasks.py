@@ -7,10 +7,28 @@ from experiments.durable_objective_registry import _valid_wall
 from experiments.registry_rpc import OPAQUE_ID, _integer, _matches
 from experiments.workspace_document import CAPABILITY, MAX_CONTENT, DocumentCreate
 from loopbridge.authority import fail
+from loopbridge.task_contract import Binding, OperatorReport, digest_criterion, record, valid_digest
 
-VERSION = 'workspace-task/1'
+VERSION = 'workspace-task/2'
+LEGACY = 'workspace-task/1'
 POLICY_PREFIX = 'task_policy:'
 BINDING = {'objective_id', 'accepted_revision', 'executor_id'}
+
+
+@dataclass(frozen=True)
+class OwnerCriterion:
+    objective_id: str
+    accepted_revision: int
+    digest: str
+
+    def __post_init__(self):
+        if (not _matches(OPAQUE_ID, self.objective_id)
+                or not _integer(self.accepted_revision, 2**53 - 1) or not valid_digest(self.digest)):
+            raise ValueError('invalid_task_criterion')
+
+    def for_binding(self, params):
+        if (params['objective_id'], params['accepted_revision']) == (self.objective_id, self.accepted_revision):
+            return self.digest
 
 
 @dataclass(frozen=True)
@@ -26,6 +44,7 @@ class Delegation:
     supervision: str = 'autonomous'
     supervisors: tuple[str, ...] = ()
     observers: tuple[str, ...] = ()
+    criterion: OwnerCriterion | None = None
 
     def __post_init__(self):
         if type(self.supervisors) is not tuple or type(self.observers) is not tuple:
@@ -36,7 +55,8 @@ class Delegation:
         if (not all(_matches(OPAQUE_ID, value) for value in identities)
                 or self.executor_principal in (self.grant_issuer, self.objective_issuer, *self.supervisors)
                 or not _valid_wall(self.expires_at) or self.approval not in ('automatic', 'manual')
-                or self.supervision not in ('autonomous', 'supervised')):
+                or self.supervision not in ('autonomous', 'supervised')
+                or (self.criterion is not None and type(self.criterion) is not OwnerCriterion)):
             raise ValueError('invalid_task_delegation')
 
     @property
@@ -68,25 +88,17 @@ class TaskAuthority:
                 or target.executor_state != 'available' or target.objective_state != 'accepted'
                 or target.objective_revision != params['accepted_revision']):
             fail('denied')
-        issuer, objective = tx.objective_details(params['objective_id'])
-        if issuer != policy.objective_issuer:
+        if tx.objective_issuer(params['objective_id']) != policy.objective_issuer:
             fail('denied')
         tx.deadline = min(tx.deadline, policy.expires_at, target.deadline)
         if tx.sample() >= tx.deadline:
             fail('authorization_expired', -32060)
-        return policy, objective
+        return policy
 
     def authorize(self, tx, enrolled, actor, scope, params):
-        policy, objective = self.require(tx, enrolled, actor, params)
+        policy = self.require(tx, enrolled, actor, params)
         if (params['environment_id'] != policy.environment_id or scope.resource_id != policy.resource_id
                 or scope.capability != CAPABILITY or params['digest'] != scope.digest):
-            fail('denied')
-        literal = document_directive(objective)
-        if literal is None:
-            fail('unsupported_objective', -32066)
-        if not literal.strip():
-            fail('clarification_required', -32065)
-        if params['content'] != literal:
             fail('denied')
         if policy.approval == 'manual':
             fail('operator_review_required', -32064)
@@ -128,32 +140,43 @@ def catalogue(policy):
                                    max_utf8_bytes=MAX_CONTENT)])
 
 
-def document_directive(objective):
-    """Return the exact bytes-as-text criterion for the reference task form."""
-    prefix, _, content = objective.partition(':')
-    if prefix.strip().casefold() != 'create a document containing':
-        return None
-    return content.removeprefix(' ')
-
-
 def content_digest(content):
     return sha256(DocumentCreate.validate_request(content)).hexdigest()
 
 
 def project(attempt, latest, admission, prepared_revision, dispatched_revision,
-            observed_revision, confirmed_revision, *, objective, authority_failure=None):
-    """Compare the verified effect to the independent criterion in the accepted objective."""
+            observed_revision, confirmed_revision, *, task_row, authority_failure=None):
+    """Project ledger evidence and any separately authenticated assessment."""
     scope = attempt.scope
     state, effect = latest.state, latest.effect
     confirmed = (state in ('completed', 'reconciled') and effect == 'confirmed'
                  and confirmed_revision == latest.revision
                  and dispatched_revision is not None and observed_revision is not None
                  and dispatched_revision < observed_revision < confirmed_revision)
+    environment = admission.reason.removeprefix(POLICY_PREFIX)
+    binding = Binding(scope.objective_id, scope.accepted_revision, environment, scope.executor_id,
+                      attempt.performer)
+    evidence = (dict(subject=scope.resource_id, sha256=scope.digest, verifier='workspace_effect_ledger',
+                     operation_id=attempt.operation_id, observed_revision=observed_revision,
+                     confirmed_revision=confirmed_revision) if confirmed else None)
+    report, criteria = None, []
+    if task_row is not None:
+        owner, expected, reported, reason, proposed = task_row
+        if expected is not None:
+            criteria.append(digest_criterion(scope.resource_id, expected, origin='owner',
+                                             principal=owner, evidence=evidence))
+        if reported is not None:
+            report = OperatorReport(reported, reason, proposed)
+        if proposed is not None:
+            criteria.append(digest_criterion(scope.resource_id, proposed, origin='operator_proposed',
+                                             principal=attempt.performer, evidence=evidence))
     if confirmed:
-        literal = document_directive(objective)
-        matches = (literal is not None and bool(literal.strip())
-                   and sha256(literal.encode('utf-8')).hexdigest() == scope.digest)
-        outcome = 'completed' if matches else 'operator_review_required'
+        if task_row is None or (report and report.outcome == 'completed'
+                                and any(item['origin'] == 'owner' and item['status'] != 'satisfied'
+                                        for item in criteria)):
+            outcome = 'operator_review_required'
+        else:
+            outcome = report.outcome if report else 'awaiting_assessment'
     elif state == 'cancelled':
         outcome = 'cancelled'
     elif state == 'expired' or authority_failure == 'expired':
@@ -171,7 +194,7 @@ def project(attempt, latest, admission, prepared_revision, dispatched_revision,
     return dict(
         version=VERSION, task_id=scope.objective_id, objective_id=scope.objective_id,
         accepted_revision=scope.accepted_revision, executor_id=scope.executor_id,
-        environment_id=admission.reason.removeprefix(POLICY_PREFIX), attempt_id=scope.attempt_id,
+        environment_id=environment, attempt_id=scope.attempt_id,
         capability=scope.capability, resource_id=scope.resource_id, digest=scope.digest,
         authorization=dict(decision='automatic', policy=admission.reason, issuer=attempt.authorizer,
                            performer=attempt.performer, request_id=attempt.request_id,
@@ -181,4 +204,11 @@ def project(attempt, latest, admission, prepared_revision, dispatched_revision,
         effect=dict(state=effect, operation_id=attempt.operation_id,
                     observed_revision=observed_revision, confirmed_revision=confirmed_revision),
         outcome=outcome,
+        contract=record(binding, delegation=dict(id=admission.reason, grant_issuer=attempt.authorizer,
+                                                 resource_id=scope.resource_id),
+                        execution=state, effects=[evidence] if evidence else [],
+                        criteria=criteria, report=report,
+                        evidence=[dict(kind='workspace_attempt', id=scope.attempt_id,
+                                       revision=latest.revision)]),
+        admission_version=VERSION if task_row is not None else LEGACY,
     )

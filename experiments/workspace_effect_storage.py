@@ -9,6 +9,7 @@ from experiments.execution_storage import Target
 from experiments.objective_registry import Error, RegistryError
 from experiments.registry_lab import _BoundRegistry
 from experiments.workspace_document import CAPABILITY, MAX_CONTENT
+from loopbridge.task_contract import OperatorReport
 
 MAX_TTL = 300
 MAX_ATTEMPTS = 128
@@ -63,6 +64,18 @@ SCHEMA = {
         CHECK (request_id IS NULL OR actor IS NOT NULL)
     ) STRICT""",
 }
+
+
+TASK_SCHEMA = """CREATE TABLE workspace_tasks (
+    attempt_id TEXT NOT NULL PRIMARY KEY REFERENCES workspace_attempts(id),
+    owner TEXT NOT NULL CHECK (length(owner) = 32),
+    criterion_digest TEXT CHECK (length(criterion_digest) = 64),
+    outcome TEXT,
+    reason TEXT CHECK (length(reason) <= 160),
+    proposed_digest TEXT CHECK (length(proposed_digest) = 64),
+    CHECK ((outcome IS NULL) = (reason IS NULL)),
+    CHECK (outcome IS NOT NULL OR proposed_digest IS NULL)
+) STRICT"""
 
 
 @dataclass(frozen=True)
@@ -136,12 +149,13 @@ EVENT_COLUMNS = 'revision, at, actor, kind, state, supervision, effect, reason, 
 
 
 class Transaction:
-    def __init__(self, db, check, wall, now):
+    def __init__(self, db, check, wall, now, task_contract):
         self.db = db
         self.check_storage = check
         self.wall = wall
         self.now = now
         self.deadline = float('inf')
+        self.task_contract = task_contract
 
     def sample(self):
         self.now = self.wall(self.now)
@@ -161,8 +175,30 @@ class Transaction:
             (objective_id,)).fetchone()
         return Target(*row) if row else None
 
-    def objective_details(self, objective_id):
-        return self.db.execute('SELECT issuer, text FROM objectives WHERE id=?', (objective_id,)).fetchone()
+    def objective_issuer(self, objective_id):
+        issuer, = self.db.execute('SELECT issuer FROM objectives WHERE id=?', (objective_id,)).fetchone()
+        return issuer
+
+    def create_task(self, attempt, owner, criterion_digest):
+        self.db.execute('INSERT INTO workspace_tasks VALUES (?, ?, ?, NULL, NULL, NULL)',
+                        (attempt.id, owner, criterion_digest))
+
+    def task_contract_row(self, attempt):
+        if not self.task_contract:
+            return None
+        return self.db.execute('SELECT owner, criterion_digest, outcome, reason, proposed_digest '
+                               'FROM workspace_tasks WHERE attempt_id=?', (attempt.id,)).fetchone()
+
+    def task_report(self, attempt, report):
+        row = self.task_contract_row(attempt)
+        if row is None:
+            return False
+        outcome, reason, proposed = row[2:]
+        if outcome is not None:
+            return report == OperatorReport(outcome, reason, proposed)
+        self.db.execute('UPDATE workspace_tasks SET outcome=?, reason=?, proposed_digest=? WHERE attempt_id=?',
+                        (report.outcome, report.reason, report.proposed_digest, attempt.id))
+        return True
 
     def task_attempt(self, scope, prefix):
         return self._attempt(
@@ -242,7 +278,14 @@ class Transaction:
 
 class WorkspaceRegistry(_BoundRegistry):
     application_id = 0x4C4F5745
-    schema = {**_BoundRegistry.schema, **SCHEMA}
+    legacy_schema = {**_BoundRegistry.schema, **SCHEMA}
+    schema = {**legacy_schema, 'workspace_tasks': TASK_SCHEMA}
+
+    def _check_schema(self, db):
+        task_contract = db.execute(
+            "SELECT 1 FROM sqlite_schema WHERE name='workspace_tasks'").fetchone() is not None
+        super()._check_schema(db, schema=self.schema if task_contract else self.legacy_schema)
+        return task_contract
 
     def _prepare_commit(self, db, revalidate):
         now = self._wall(self._decision_time)
@@ -256,8 +299,9 @@ class WorkspaceRegistry(_BoundRegistry):
         try:
             with self._lock, closing(self._connect()) as db:
                 db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
-                self._check_schema(db)
-                tx = Transaction(db, self._check_storage, self._wall, self._wall(self._watermark(db)))
+                task_contract = self._check_schema(db)
+                tx = Transaction(db, self._check_storage, self._wall, self._wall(self._watermark(db)),
+                                 task_contract)
                 yield tx
                 if write:
                     tx.finish()

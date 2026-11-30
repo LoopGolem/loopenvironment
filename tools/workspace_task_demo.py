@@ -17,7 +17,8 @@ from experiments.registry_operational import POLICY_FILE, PolicyPin
 from experiments.registry_rpc import VERSION as REGISTRY
 from experiments.workspace_document import FINAL, enroll_workspace, resource_path, stage_name
 from experiments.workspace_effect_lab import VERSION as WORKSPACE, initialize_workspace_database, serve_workspace
-from experiments.workspace_tasks import VERSION, Delegation, catalogue
+from experiments.workspace_tasks import VERSION, Delegation, OwnerCriterion, catalogue
+from loopbridge.task_contract import valid_digest
 from loopbridge.protocol import DeadlineChannel, Fault
 from tools.workspace_planner import PlanningContext, PlanningStopped
 from tools.workspace_task import Client
@@ -28,7 +29,7 @@ DEFAULT_OBJECTIVE = 'Create a document containing: LoopEnvironment autonomous ex
 
 @contextmanager
 def fixture(root, objective, *, approval='automatic', supervision='autonomous', delegated=True,
-            delegation_window=180, wall_clock=time):
+            delegation_window=180, wall_clock=time, expected_digest=None):
     owner, executor, grant_issuer, observer, supervisor = [token_hex(16) for _ in range(5)]
     environment, executor_id, resource, objective_id = [token_hex(16) for _ in range(4)]
     tokens = {actor: token_urlsafe(32) for actor in (owner, executor, grant_issuer, observer, supervisor)}
@@ -49,7 +50,8 @@ def fixture(root, objective, *, approval='automatic', supervision='autonomous', 
     database_pin = initialize_workspace_database(root, wall_clock=wall_clock)
     delegation = Delegation(environment, executor_id, executor, owner, grant_issuer, resource,
                             int(wall_clock()) + delegation_window, approval=approval, supervision=supervision,
-                            supervisors=(supervisor,), observers=(observer,))
+                            supervisors=(supervisor,), observers=(observer,),
+                            criterion=OwnerCriterion(objective_id, 3, expected_digest) if expected_digest else None)
     del tokens[grant_issuer]  # The broker issues grants internally using the enrolled principal ID.
     with serve_workspace(root, resources=resources, database_pin=database_pin, policy_pin=policy_pin,
                          delegation=delegation if delegated else None, wall_clock=wall_clock) as (endpoint, effects, _):
@@ -66,14 +68,15 @@ def fixture(root, objective, *, approval='automatic', supervision='autonomous', 
             objective_id, delegation, effects
 
 
-def sandbox_rpc(endpoint):
+def sandbox_rpc(endpoint, *other_endpoints):
     command = ['/usr/bin/bwrap', '--unshare-all', '--unshare-user', '--disable-userns',
                '--assert-userns-disabled', '--die-with-parent', '--new-session',
                '--clearenv', '--setenv', 'PATH', '/usr/bin', '--cap-drop', 'ALL',
                '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin',
                '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
-               '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
-               '--ro-bind', str(endpoint), '/bridge/' + endpoint.name]
+               '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp']
+    for address in (endpoint, *other_endpoints):
+        command.extend(('--ro-bind', str(address), '/bridge/' + address.name))
     for package in ('experiments', 'loopbridge', 'tools'):
         command.extend(('--ro-bind', str(ROOT / package), '/app/' + package))
     return command + ['--chdir', '/app', '--', '/usr/bin/python3', '-B']
@@ -129,14 +132,14 @@ def execute_isolated(command, credential, *, planner=None, objective=None, capab
                 process.wait()
 
 
-def demonstrate(objective, *, paused=False, planner=None):
+def demonstrate(objective, *, paused=False, planner=None, expected_digest=None):
     with TemporaryDirectory(prefix='loop-task-', dir='/tmp') as directory:
         root = Path(directory)
-        with fixture(root, objective) as (endpoint, credential, observer, _, objective_id, delegation, _):
+        with fixture(root, objective, expected_digest=expected_digest) as (endpoint, credential, observer, _, objective_id, delegation, _):
             command = isolated_command(endpoint, objective_id, paused=paused, relay=planner is not None)
             result = execute_isolated(command, credential, planner=planner, objective=objective,
                                       capabilities=catalogue(delegation)['capabilities'])
-            if result['outcome'] != 'completed':
+            if result['outcome'] not in ('completed', 'awaiting_assessment'):
                 return result
             with observer.connect(VERSION, 5) as rpc:
                 view = rpc.call('task.status', attempt_id=result['attempt_id'])
@@ -159,20 +162,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--objective', default=DEFAULT_OBJECTIVE)
     parser.add_argument('--paused', action='store_true')
+    parser.add_argument('--expected-sha256')
     parser.add_argument('--planner', choices=('deterministic', 'llm'), default='deterministic')
     args = parser.parse_args()
+    if args.expected_sha256 is not None and not valid_digest(args.expected_sha256):
+        parser.error('expected a lowercase SHA-256 digest')
     try:
         planner = None
         if args.planner == 'llm':
             from tools.workspace_model import ChatPlanner
             planner = ChatPlanner.from_environment()
-        result = demonstrate(args.objective, paused=args.paused, planner=planner)
+        result = demonstrate(args.objective, paused=args.paused, planner=planner, expected_digest=args.expected_sha256)
     except PlanningStopped as error:
         result = dict(version=VERSION, outcome=error.outcome, reason=error.reason)
     except (EOFError, Fault, OSError, ValueError, subprocess.TimeoutExpired):
         result = dict(version=VERSION, outcome='failed', reason='fixture_unavailable')
     print(json.dumps(result, indent=2))
-    return int(result['outcome'] not in ('completed', 'paused'))
+    return int(result['outcome'] not in ('completed', 'paused', 'awaiting_assessment'))
 
 
 if __name__ == '__main__':
