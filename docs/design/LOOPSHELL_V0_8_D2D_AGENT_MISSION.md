@@ -1,5 +1,9 @@
 # V0.8-D.2D — Bounded autonomous workspace task
 
+> Historical D.2D.1–D.2D.2 record for `workspace-task/1`. For current
+> behavior and reproduction, see the [D.2D.3 contract](LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md).
+
+
 **D.2D.1 — IMPLEMENTED and LOCAL FUNCTIONAL GO** on the disposable same-UID
 workspace fixture with a Bubblewrap-confined executor. **D.2D.2 — IMPLEMENTED**
 for the planner contract and HTTP adapter, with local synthetic transport

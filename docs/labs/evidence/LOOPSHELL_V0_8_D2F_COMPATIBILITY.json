@@ -1,0 +1,34 @@
+{
+  "nautilus": {
+    "classification": "LOCAL FUNCTIONAL GO",
+    "directory": "drafts",
+    "item": "report.txt",
+    "selected_indices": [
+      0
+    ],
+    "open_operation": "30bb1391f7a7f172bb0ba96f9dc88786",
+    "selection_operation": "d766e0824d6d7bb4117624e5b38188db",
+    "observer_source": "atspi"
+  },
+  "firefox": {
+    "classification": "LOCAL FUNCTIONAL GO",
+    "network": "private_namespace",
+    "submit_operation": "8c101e84ad4a6e8c9d9dc8533a76f106",
+    "observer_source": "firefox_dom",
+    "rows": [
+      [
+        "R-101",
+        "Harbor sensor",
+        "north",
+        "12"
+      ],
+      [
+        "R-104",
+        "Harbor gateway",
+        "north",
+        "9"
+      ]
+    ],
+    "stale_reference": "stale_reference"
+  }
+}

@@ -2,6 +2,10 @@
 
 **Status:** Accepted product direction. The experimental implementation is scoped to the first workspace task.
 
+[ADR 0015](0015-opaque-objectives-and-task-assessment.md) refines the task
+contract and leaves the owner delegation, approval and supervision defaults
+in effect.
+
 ## Context
 
 [ADR 0008](0008-operator-neutral-authority.md) establishes owner-defined authority and

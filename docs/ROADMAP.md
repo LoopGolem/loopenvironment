@@ -151,12 +151,30 @@ the deterministic client. D.2D.2 adds a provider-neutral planner, a
 chat-completions adapter and a synthetic loopback proof. Live model and
 cross-UID task execution are **NOT RUN**.
 
+D.2D.3 adds the [generic task contract](design/LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md)
+under [ADR 0015](DECISIONS/0015-opaque-objectives-and-task-assessment.md).
+The broker authorizes operations by owner delegation and verifies effects.
+An authenticated objective assessment and optional owner criteria have
+independent provenance.
+
 #### V0.8-D.2E — Application interaction
 
-Start with [bounded semantic observation and representative application tasks](labs/LOOPSHELL_V0_8_D2E_APPLICATIONS.md).
-Keep ordinary application usability separate from D5 and the trusted
-preemption gates. Expand the allowlisted application contracts after
-observing concrete gaps in the disposable graphical profile.
+D.2E.1 publishes compact semantic summary and additional existing semantic
+operations through MCP. D.2E.2 adds a bounded, provider-neutral operator with
+fresh observation, stale-reference recovery and safe handling of uncertain
+effects. D.2E.3 exercises Calculator and Text Editor in a private Sway
+session with an independently checked result and saved artifact. The
+application mission has **LOCAL FUNCTIONAL GO** with the scripted synthetic
+provider. Real-model qualification remains **NOT RUN**. See the
+[application runbook and evidence](labs/LOOPSHELL_V0_8_D2E_APPLICATIONS.md#reproduce-the-integrated-mission).
+
+#### V0.8-D.2F — Representative application compatibility
+
+The [Debian Lab compatibility exercises](labs/LOOPSHELL_V0_8_D2E_APPLICATIONS.md#d2f--compatibility-exercises)
+cover persistent Text Editor save, Nautilus nested workspace selection
+and an offline Firefox form. LibreOffice requires a verified private
+launch and document identity before scoped editing. Private graphical
+security, D5 and M1.3B retain separate qualification gates.
 
 ### V0.9 — Observable Actuation
 

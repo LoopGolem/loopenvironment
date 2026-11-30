@@ -1,0 +1,145 @@
+{
+  "classification": "LOCAL FUNCTIONAL GO",
+  "provider": "synthetic_scripted",
+  "objective": "Open Calculator and calculate 27 + 38. Then open Text Editor, write a short report with the equation on its own line in the format A + B = RESULT, and save it in report.txt.",
+  "contract": {
+    "version": "task-contract/1",
+    "binding": {
+      "objective_id": "7ace2c137e4f46fa0ac392aa98600584",
+      "accepted_revision": 3,
+      "environment_id": "df0f7681343ec10f",
+      "executor_id": "d668ee9218c6958e6e445443886c89f1",
+      "executor_principal": "9649ea236a73daf4669d1150904d0c91"
+    },
+    "delegation": {
+      "issuer": "owner",
+      "principal": "delegate",
+      "grant_ids": [
+        "f92fc53b84477d2e7637c36d2f7d4795",
+        "4954713619d06539802fc772c052717a",
+        "9078c174d02c6a991bc7831f282ccd46",
+        "6a9bd6b50c6b0ba610776cdf29239d0b",
+        "0c81cc23ffbea85877f26c9e34d80887",
+        "db6035657d5a434e669af611d2750d74",
+        "c43aac28fe92759c95caf0ee4e685690",
+        "19ae89f5a6a50a79baf817f9b9c75c32",
+        "86b46ddab1979c642ee66a01e1cb3125"
+      ],
+      "approval": "automatic",
+      "supervision": "autonomous"
+    },
+    "execution": "stopped",
+    "independently_verified_effects": [
+      {
+        "subject": "calculator.display",
+        "value": "65",
+        "verifier": "independent_atspi_observer",
+        "observer": "observer",
+        "environment_id": "df0f7681343ec10f"
+      },
+      {
+        "subject": "report.txt",
+        "sha256": "96272ad85cb1baf7ed31766711e64293755ea7feeb807c755cc50f876f808a7a",
+        "size": 31,
+        "verifier": "independent_workspace_read_and_disk_after_session_stop",
+        "observer": "observer",
+        "environment_id": "df0f7681343ec10f"
+      }
+    ],
+    "criteria": [
+      {
+        "kind": "artifact_text_line",
+        "subject": "report.txt",
+        "expected_line": "27 + 38 = 65",
+        "origin": "owner",
+        "principal": "0a208ff825bb403c9e260d84b6c5b150",
+        "status": "satisfied",
+        "verification": {
+          "subject": "report.txt",
+          "sha256": "96272ad85cb1baf7ed31766711e64293755ea7feeb807c755cc50f876f808a7a",
+          "size": 31,
+          "verifier": "independent_workspace_read_and_disk_after_session_stop",
+          "observer": "observer",
+          "environment_id": "df0f7681343ec10f"
+        }
+      }
+    ],
+    "objective_assessment": {
+      "outcome": "completed",
+      "reason": "report_read_back",
+      "kind": "operator_reported",
+      "principal": "9649ea236a73daf4669d1150904d0c91"
+    },
+    "evidence": [
+      {
+        "kind": "desktop_session",
+        "id": "df0f7681343ec10f"
+      },
+      {
+        "kind": "registry_objective",
+        "id": "7ace2c137e4f46fa0ac392aa98600584",
+        "revision": 3
+      }
+    ]
+  },
+  "operator": {
+    "assessment": {
+      "outcome": "completed",
+      "reason": "report_read_back"
+    },
+    "operation_receipts": [
+      {
+        "tool": "app_launch",
+        "operation_id": "b352b6a4e5bc24c5deb7a2a75a60a4bb",
+        "state": "confirmed"
+      },
+      {
+        "tool": "element_invoke",
+        "operation_id": "6d991647009ccf3ebba930e81ae28026",
+        "state": "confirmed"
+      },
+      {
+        "tool": "element_invoke",
+        "operation_id": "a10cfb5c0747f4d46040b6f65afe4e1f",
+        "state": "confirmed"
+      },
+      {
+        "tool": "element_invoke",
+        "operation_id": "26e1e76233d3f47288b59a449e55a567",
+        "state": "confirmed"
+      },
+      {
+        "tool": "element_invoke",
+        "operation_id": "387c0d4d9185060925fce27f1ab34485",
+        "state": "confirmed"
+      },
+      {
+        "tool": "element_invoke",
+        "operation_id": "ff3a621b312dfcc9924f5553d743c3fd",
+        "state": "confirmed"
+      },
+      {
+        "tool": "element_invoke",
+        "operation_id": "7cb54d644c14de47f8ad9dbd71d7d30e",
+        "state": "confirmed"
+      },
+      {
+        "tool": "app_open_document",
+        "operation_id": "c28b2161ee43502fd61f56bce80fc9c6",
+        "state": "confirmed"
+      },
+      {
+        "tool": "element_set_text",
+        "operation_id": "337e6bd2c070619000202cfda0f636a4",
+        "state": "confirmed"
+      },
+      {
+        "tool": "element_invoke",
+        "operation_id": "c954514986b470f2db06721cac06a732",
+        "state": "confirmed"
+      }
+    ],
+    "steps": 32,
+    "refreshes": 0
+  }
+}
