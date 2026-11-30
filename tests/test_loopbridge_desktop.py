@@ -72,6 +72,8 @@ class AdapterFixture:
             name, app, params = arg
             if name == 'window.list':
                 return dict(windows=[dict(ref='native-window', app=app)])
+            if name == 'element.summary':
+                return dict(elements=[dict(ref='native-element')], window='window')
             if name == 'element.tree':
                 return dict(elements=[dict(ref='native-element', editable=True)])
             if name == 'app.info':
@@ -135,6 +137,17 @@ class ScopedDesktopTests(unittest.TestCase):
     def element(self, client):
         window = client('window.list', app='editor')['windows'][0]['ref']
         return client('element.tree', ref=window, offset=0, depth=10)['elements'][0]['ref']
+
+    def test_summary_observation_keeps_scope_and_connection_bound_handles(self):
+        ref = self.observer('window.list', app='editor')['windows'][0]['ref']
+        view = self.observer('element.summary', ref=ref, query='', offset=0)
+        self.assertEqual(view['session'], 'desktop')
+        self.assertIsInstance(view['revision'], int)
+        with self.assertRaisesRegex(Fault, '^stale_reference$'):
+            self.delegate('element.get_text', ref=view['elements'][0]['ref'])
+        calculator = self.owner('window.list', app='calculator')['windows'][0]['ref']
+        with self.assertRaisesRegex(Fault, '^stale_reference$'):
+            self.observer('element.summary', ref=calculator, query='', offset=0)
 
     def test_generic_scope_success_and_denials(self):
         self.assertEqual(self.observer('app.list')['applications'], [{'app': 'editor'}])

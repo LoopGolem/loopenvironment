@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
+from collections import OrderedDict
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from loopbridge.adapter import Refused
+from loopbridge.desktop import Desktop, Target
 from loopbridge.semantic_operations import SemanticOperations, semantic_signature
 
 
@@ -104,3 +107,42 @@ class CommonSemanticsTests(unittest.TestCase):
         semantics = SemanticOperations(Adapter(node))
         with self.assertRaisesRegex(Refused, 'ambiguous_action'):
             semantics.prepare('element.invoke', 'calculator', dict(ref='live', action='click'))
+
+
+class SemanticSummaryTests(unittest.TestCase):
+    def test_compact_projection_reports_partial_action_metadata_and_hides_protected_nodes(self):
+        root = Accessible('frame', 'Calculator')
+        button = Accessible('button', 'Add', interfaces=('Action',))
+        protected = Accessible('password text', 'hidden', interfaces=('Text',))
+        button.queryAction = lambda: SimpleNamespace(nActions=1, getName=lambda _: self.unavailable())
+        root.children = [button, protected]
+        desktop = Desktop.__new__(Desktop)
+        desktop.workspace = None
+        desktop.references = OrderedDict()
+        desktop.atspi_errors = (RuntimeError,)
+        desktop.resolve = lambda *_: (Target('calculator', {'id': 123}, root, None), root)
+        view = desktop.search('calculator', 'window', '', 0, compact=True)
+        frame, control = view['elements']
+        self.assertEqual(frame['path'], [])
+        self.assertEqual(control['parent'], [])
+        self.assertEqual(control['role'], 'button')
+        self.assertEqual(control['native_actions'], [])
+        self.assertTrue(control['actions_incomplete'])
+        self.assertEqual(view['trust'], 'untrusted_observation')
+        self.assertEqual(len(desktop.references), 2)
+
+    @staticmethod
+    def unavailable():
+        raise RuntimeError('native action absent')
+
+    def test_addition_requires_one_bounded_expression_and_fresh_display(self):
+        desktop = Desktop.__new__(Desktop)
+        target = Target('calculator', {'id': 1}, object(), None)
+        desktop.match = lambda _: ([target.window], target.frame, 0, 0)
+        with patch('loopbridge.desktop.texts', side_effect=[{'a': '2+3'}, {'a': '4+5'}]):
+            prepared = desktop.prepare_addition(target, '=', lambda: self.fail('stale display dispatched'))
+            with self.assertRaisesRegex(Refused, '^calculator_display_changed$'):
+                prepared.send()
+        with patch('loopbridge.desktop.texts', return_value={'a': '2*3'}):
+            with self.assertRaisesRegex(Refused, '^calculator_addition_precondition$'):
+                desktop.prepare_addition(target, '=', lambda: None)
