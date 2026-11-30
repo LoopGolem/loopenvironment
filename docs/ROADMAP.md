@@ -117,7 +117,9 @@ The next hardening milestone is the [D5 qualification matrix](design/TRUSTED_SER
   - [D.2B](labs/LOOPSHELL_V0_8_D2B_SUPERVISED_EXECUTION.md) records **experimental GO** for supervised local execution of a fixed two-stage plan. The [contract](design/LOOPSHELL_V0_8_D2B_SUPERVISED_EXECUTION.md) defines cooperative pause acknowledgement, a single authorized step, continue, cancellation and durable progress. The reference client uses the opt-in RPC. That local run used one UID.
   - [D.2B.1](labs/LOOPSHELL_V0_8_D2B1_CROSS_UID_PREFLIGHT.md) is the preflight **incorporated into `main`** by [PR #42](https://github.com/LoopGolem/loopenvironment/pull/42). The opt-in [supervision profile](design/LOOPSHELL_V0_8_D2B1_CROSS_UID_SUPERVISION.md) combines pinned private state and explicit cross-UID ingress with the D.2B plan. The local rehearsal used one UID and covered RPC and recovery.
   - [D.2B.2](labs/LOOPSHELL_V0_8_D2B2_CROSS_UID_EXECUTION.md) is **PARTIAL overall**. Operator-supplied terminal output from an independent Debian Lab clone supports **experimental GO** for phases A–D and **GO** for fixture cleanup. The installed unit baseline was preserved. Aggregate graphical baseline preservation is **INCONCLUSIVE** under the original criteria. No security violation was observed. Real private graphical resources remain **NOT RUN**. The [revised graphical baseline](labs/LOOPSHELL_V0_8_D2B1_CROSS_UID_PREFLIGHT.md#baseline-gráfico-para-qualificações-futuras) applies to future runs.
-  - [D.2C.1](labs/LOOPSHELL_V0_8_D2C1_MEDIATED_WORKSPACE.md) qualifies the first mediated workspace document in the disposable local profile. The [D.2C.2 cross-UID matrix](design/LOOPSHELL_V0_8_D2C2_ACCEPTANCE.md) is proposed and **NOT RUN**.
+  - [D.2C.1](labs/LOOPSHELL_V0_8_D2C1_MEDIATED_WORKSPACE.md) records **experimental local GO** for the first mediated workspace document in the disposable same-UID profile.
+  - [D.2C.2](labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md) records **experimental cross-UID GO** for the disposable workspace profile. The audit of the original sanitized records corroborated the operator's reviewed findings across all nine gates, including guarded cleanup and all four Sway baseline checkpoints.
+  - [D.2D](design/LOOPSHELL_V0_8_D2D_AGENT_MISSION.md) proposes the first autonomous experimental agent mission. Implementation and qualification are pending.
 
 Mission, session, controller lease, observation surface and event stream have distinct lifecycles. An operator's biological nature grants no authority; API or physical input is not proof of a human. Handoff remains a **separate future qualification**. D5 host security remains **PARTIAL**. The M1.3B trusted input and semantic barriers remain independent.
 
@@ -131,11 +133,23 @@ records filesystem confirmation separately from durable dispatch. The
 the no-replace link, both sides of the authority fence and conservative
 reconciliation after broker loss.
 
-[D.2C.2](design/LOOPSHELL_V0_8_D2C2_ACCEPTANCE.md) proposes distinct-UID
-ingress, direct workspace access denial, the real effect and recovery
-with independent verification and fixture cleanup. Cross-UID workspace
-isolation and real private graphical resource isolation remain **NOT RUN**.
-D5 remains **PARTIAL**. M1.3B and V0.8 presentation retain their own gates.
+D.2C.2 exercised distinct-UID ingress, direct workspace access denial,
+independent verification of the real document, process interruption and
+recovery, and guarded fixture cleanup. The Sway comparison establishes
+equivalence at the captured checkpoints. Real private graphical resources
+remain **NOT RUN**, and D5 remains **PARTIAL**. M1.3B and V0.8 presentation
+retain their own gates. [Acceptance matrix](design/LOOPSHELL_V0_8_D2C2_ACCEPTANCE.md) ·
+[Reviewed observations](labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md)
+
+#### V0.8-D.2D — Proposed supervised autonomous mission
+
+The proposed experiment starts with a natural-language objective and a
+client-generated structured plan. A separate grant issuer authorizes the
+exact operation, LoopBridge mediates supervised workspace document creation,
+and independent evidence informs the mission verdict. A read-only observer
+can follow the objective, plan, authorization, progress and result under
+separate grants. The proposal uses the D.2C.2 capability and remains open
+for review. [Architecture and acceptance outline](design/LOOPSHELL_V0_8_D2D_AGENT_MISSION.md)
 
 ### V0.9 — Observable Actuation
 

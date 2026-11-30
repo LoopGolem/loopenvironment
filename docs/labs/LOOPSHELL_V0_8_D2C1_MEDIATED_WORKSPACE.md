@@ -71,9 +71,10 @@ independent of the workspace authority fence.
 
 ## Qualification limits
 
-The [D.2C.2 cross-UID matrix](../design/LOOPSHELL_V0_8_D2C2_ACCEPTANCE.md)
-is **NOT RUN**. The local run does not establish Linux UID isolation.
-Real private graphical resources remain **NOT RUN** and D5 remains
+This **experimental local GO** was obtained in a same-UID fixture.
+The separately reviewed [D.2C.2 cross-UID qualification](LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md)
+covers the disposable cross-UID workspace profile. Real private graphical
+resources remain **NOT RUN** and D5 remains
 **PARTIAL**. D.1C.4 retains experimental GO for its Registry scope. D.2A
 and D.2B retain experimental local GO. D.2B.2 retains experimental GO
 for phases A–D, cleanup GO and global PARTIAL. M1.3B remains independent.

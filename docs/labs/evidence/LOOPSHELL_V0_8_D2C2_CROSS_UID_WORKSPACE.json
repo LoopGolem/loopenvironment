@@ -1,0 +1,353 @@
+{
+  "record_type": "qualification_summary",
+  "milestone": "V0.8-D.2C.2",
+  "result": "experimental_go",
+  "scope": {
+    "profile": "disposable_cross_uid_workspace",
+    "capability": "workspace.document.create"
+  },
+  "source_evidence_audit": {
+    "method": "offline_audit_of_original_sanitized_records_against_approved_driver_and_acceptance_matrix",
+    "run_id": "aa77065992b6bf7d",
+    "archive_sha256": "cadccfeda3b861561dba61f8e337a5a228b2f1778a33e13ab143d4036b5fa5b7",
+    "archive_digest_matched_locally": true,
+    "record_directory_relative_to_summary": "d2c2-aa77065992b6bf7d",
+    "archive_member_bytes_matched": 12,
+    "records_reviewed_for_private_data": 12,
+    "source_files_retained_byte_for_byte": true,
+    "redacted_derivatives": [],
+    "files_sha256": {
+      "evidence.jsonl": "eab52134c265f4bbe6615a9163842a59699d3eee02e9fac1eef018b801c90eb7",
+      "prepared.json": "ecf2927a491c68ef4b1dd999a2684c03d40b18d84c028d32050c11b2e4fb2aee",
+      "inspection-summary.json": "9e165fbf837a8204e841940de8df3aa4558cd3af84113971d822f0baead4b44f",
+      "cleanup.json": "6989c2baa140d5e8cedbb28d08f5296c27106f22383677a86cc7f3541ad4edb9",
+      "sway-before.json": "4667e9bd2e8f66d06504b83dc67770a001f8c2d89bfb912cb13a0495d5bd1c5f",
+      "sway-prepared.json": "4667e9bd2e8f66d06504b83dc67770a001f8c2d89bfb912cb13a0495d5bd1c5f",
+      "sway-before-cleanup.json": "4667e9bd2e8f66d06504b83dc67770a001f8c2d89bfb912cb13a0495d5bd1c5f",
+      "sway-after-cleanup.json": "4667e9bd2e8f66d06504b83dc67770a001f8c2d89bfb912cb13a0495d5bd1c5f",
+      "sway-compare-prepared.json": "1e61890d72135c3bef214e46b9ba13b8a9e86f574e4e57fb9182e9e6e588cfa3",
+      "sway-compare-before-cleanup.json": "1e61890d72135c3bef214e46b9ba13b8a9e86f574e4e57fb9182e9e6e588cfa3",
+      "sway-compare-after-cleanup.json": "1e61890d72135c3bef214e46b9ba13b8a9e86f574e4e57fb9182e9e6e588cfa3",
+      "sway-operator-log.txt": "73fc4192812a08916b56b22957ca0b943490f239981d766360a30e47e67c0211"
+    },
+    "jsonl": {
+      "checked_records": 412,
+      "contiguous_sequence": [1, 412],
+      "validated_schema_mode_run_id_and_event_fields": true,
+      "failure_events": 0,
+      "approval_window": {
+        "all_event_samples_before_both_deadlines": true,
+        "wall_first_to_last_ns": 10348257448,
+        "monotonic_first_to_last_ns": 10348256876,
+        "wall_remaining_at_final_sample_ns": 289416659193,
+        "monotonic_remaining_at_final_sample_ns": 289054777375,
+        "issuance_and_duration_source": "operator_account"
+      },
+      "process_lifecycle": {
+        "matched_starts_and_exits": 32,
+        "matched_by": ["pid", "start_ticks", "role"],
+        "normal_exits": 29,
+        "sigkill_broker_exits": 3
+      },
+      "filesystem_observations": 67,
+      "independently_checked_ledger_projections": 18,
+      "pub_calls_by_broker_generation": [9, 0, 1, 1],
+      "successful_hard_links_by_broker_generation": [9, 0, 1, 1],
+      "expected_zero_publication_cases": ["d2", "occupied", "pre_cancel", "pre_expire", "pre_replace", "pre_revoke", "race_loser"],
+      "recovery_counter_sequences": [4, 267, 289, 316, 338, 366, 388]
+    },
+    "preparation_matches_run_started_projection": true,
+    "inspection_and_cleanup_match_run_and_evidence_sha256": true,
+    "installed_unit_sha256_in_inspection_and_cleanup": "e18d33e6a49cb91f341a1effbd84259b761f1d745f86f2fa8443d00db48d3d6f",
+    "installed_unit_sha256_in_public_preparation_projection": false,
+    "sway": {
+      "all_four_snapshot_files_byte_identical": true,
+      "recomputed_comparisons_match_transferred_records": 3,
+      "comparison_implementation": "tools.sway_baseline.compare",
+      "operator_log_declared_expected_dynamic_changes": [],
+      "operator_log_administrative_tty": "TTY3",
+      "operator_log_confirms_shared_clipboard_enabled": true,
+      "operator_log_return_after_driver_end_seconds_approx": 23799,
+      "intervening_activity_described_in_log": false
+    },
+    "qualification_affecting_discrepancies": []
+  },
+  "reported_actual": {
+    "provenance": "human_operator_account_and_reported_independent_ChatGPT_review",
+    "run_id": "aa77065992b6bf7d",
+    "mode": "actual",
+    "fixture": "/run/loop-d2c2-aa77065992b6bf7d",
+    "driver": {
+      "exit_code": 0,
+      "classification": "pending_operator_review",
+      "review_approved_mandatory_observations_and_cleanup": true
+    },
+    "retained_evidence": {
+      "format": "JSONL",
+      "schema": "workspace-cross-uid/2",
+      "sequential_events": 412,
+      "original_sha256": "eab52134c265f4bbe6615a9163842a59699d3eee02e9fac1eef018b801c90eb7",
+      "review_reported_digest_match_after_chat_newline_normalization": true
+    },
+    "environment": {
+      "os": "Debian Lab 13.7",
+      "hypervisor": "VirtualBox",
+      "clone": "independent_disposable_full_clone",
+      "regenerated_machine_identity": true,
+      "distinct_hardware_uuid": true,
+      "verified_prequalification_snapshot": true,
+      "source_transfer": "inherited_approved_archive_through_full_clone",
+      "independently_matching_archive_digests": true,
+      "service": {"uid": 980, "gid": 980},
+      "executor": {"uid": 1000, "gid": 1000},
+      "non_admitted_peer": {"uid": 65534, "gid": 65534},
+      "separate_root_console": true,
+      "explicit_execution_approval_seconds": 300,
+      "execution_approval_clocks": ["wall_clock", "monotonic"],
+      "separate_cleanup_authorization": true
+    },
+    "phases": {
+      "A": {
+        "worker_hardening": {
+          "distinct_service_and_executor_identities": true,
+          "supplementary_groups_cleared": true,
+          "no_new_privileges": true,
+          "relevant_capabilities_zero": true
+        },
+        "ingress": {
+          "verified_so_peercred_including_after_restart": true,
+          "invalid_bearer_rejected": true,
+          "nominal_socket_acl_denied_non_admitted_peer": true,
+          "challenge_socket_broker_denied_non_admitted_peer": true,
+          "ancillary_private_descriptors_received": false
+        },
+        "kernel_direct_access": {
+          "outcome": "denied",
+          "error": "EACCES",
+          "errno": 13,
+          "scope": ["private_root_and_resource_traversal_and_listing", "database_and_policy", "service_proc_descriptor", "staged_file", "direct_creation", "final_read_and_write_open"],
+          "checkpoints": {
+            "base_staged": 9,
+            "base_published": 11,
+            "d1_recovery_published": 11,
+            "d2_recovery_staged": 9
+          },
+          "total": 40
+        }
+      },
+      "B": {
+        "authority": {
+          "objective_lifecycle": ["registration", "confirmation", "offer", "acceptance"],
+          "objective_acceptance_confers_capability_authority": false,
+          "exact_binding": ["capability", "resource", "attempt", "executor", "accepted_objective_revision", "payload_digest"],
+          "incorrect_binding_and_unrelated_principal_rejected": true,
+          "separate_permissions": ["authorize", "perform", "status", "audit", "control"]
+        },
+        "base": {
+          "paused_admission_final_absent": true,
+          "prepared_with_private_staging_final_absent": true,
+          "authorized_publication": "atomic_no_replace_hard_link",
+          "independent_filesystem_and_sqlite_confirmation": true,
+          "executor_direct_read_write_create_denied": true,
+          "file": {
+            "device": 24,
+            "inode": 2199,
+            "uid": 980,
+            "gid": 980,
+            "mode_octal": "0600",
+            "size_bytes": 37,
+            "staged_link_count": 1,
+            "published_link_count": 2,
+            "sha256": "c78ababb615c315453476ec705bd700b9cadbbadaf8627c5834b9f9af0bfd0d1"
+          }
+        }
+      },
+      "C": {
+        "pre_publication_pause": "final_absent_until_new_authorized_step",
+        "pre_publication_effect_prevented_by": ["cancellation", "revocation", "grant_replacement", "expiry"],
+        "post_publication_effect_retained_after": ["pause", "cancellation", "revocation", "expiry"],
+        "capability_expiry_clock": "synthetic",
+        "concurrency": {"winners": 1, "overwrite": false},
+        "lost_reply_historical_receipt_retained": true,
+        "divergent_replay_rejected": true,
+        "publication_counters": {
+          "actual_adapter_calls": 11,
+          "successful_hard_links": 11,
+          "expected_zero_publication_cases": 7,
+          "untracked_calls": 0,
+          "automatic_recovery_calls": 0
+        }
+      },
+      "D": {
+        "interruptions": 3,
+        "signal": "SIGKILL",
+        "distinct_broker_instances": 4,
+        "retained_pins": ["database", "policy", "resource"],
+        "exact_process_termination": true,
+        "guarded_stale_socket_removal": true,
+        "recovery_cases": {
+          "D1": {"outcome": "reconciled", "durable_outcome": true, "original_inode_and_digest_retained": true},
+          "D2": {"outcome": "uncertain", "durable_dispatch": true, "final_absent": true},
+          "D3": {"outcome": "uncertain", "final_inode_and_digest_retained": true, "staging_attribution_withdrawn": true}
+        },
+        "automatic_effect_replay": false,
+        "volatile_authority_restored": false,
+        "read_and_control_denied_before_reissuance": true,
+        "minimally_reissued_grants": ["status", "audit", "historical_receipt"],
+        "new_work_requires": ["new_attempt_id", "new_request_id", "exact_authorization"],
+        "real_direct_access_denial_repeated": true
+      },
+      "E": {
+        "inspection": {
+          "sha256": "801795a8a5988cffe04adf7ef781f36434cab744efe76966e5fb95fc3e0ff95c",
+          "identified_processes": 32,
+          "all_identified_exited": true,
+          "live_fixture_sockets_absent": true,
+          "fixture_mounts_absent": true,
+          "exact_inventory_and_pinned_metadata_validated": true,
+          "installed_unit_baseline_preserved": true,
+          "retained_evidence_digest_verified": true
+        },
+        "cleanup": {
+          "separately_authorized": true,
+          "status": "cleanup_complete",
+          "fixture_absent": true,
+          "evidence_sha256": "eab52134c265f4bbe6615a9163842a59699d3eee02e9fac1eef018b801c90eb7",
+          "installed_unit_baseline_preserved": true,
+          "generic_recursive_removal_used": false
+        },
+        "sway_baseline": {
+          "checkpoints": ["before", "prepared", "before-cleanup", "after-cleanup"],
+          "comparison_baseline": "before",
+          "structural_components_preserved": 7,
+          "dynamic_components_preserved": 5,
+          "comparisons": {
+            "prepared": {"result": "unchanged", "missing_components": [], "structural_changed": [], "dynamic_changed": [], "unexpected_dynamic": []},
+            "before-cleanup": {"result": "unchanged", "missing_components": [], "structural_changed": [], "dynamic_changed": [], "unexpected_dynamic": []},
+            "after-cleanup": {"result": "unchanged", "missing_components": [], "structural_changed": [], "dynamic_changed": [], "unexpected_dynamic": []}
+          }
+        }
+      }
+    },
+    "operational_adaptations": {
+      "shared_clipboard_enabled_by_operator_decision": true,
+      "other_host_guest_channels_reported_restricted": true,
+      "administrative_scripts_prepared_in_graphical_terminal_executed_in_independent_tty": true,
+      "console_check": "initial_sudo_pseudoterminal_rejected_tty_origin_confirmed_by_ancestry",
+      "smbios_mixed_endian_uuid_normalized": true,
+      "boot_hash_discrepancy": {
+        "phase": "before_provisioning",
+        "resolved_by": ["recheck_current_clone_identity", "recheck_approved_archive"],
+        "original_cause_established": false,
+        "execution_approval_issued_at_that_point": false
+      },
+      "fixture_manifest": {
+        "original_standalone_copy_retained_by_inspection_script": false,
+        "contents_reported_retained_in_full_inspection_record": true
+      }
+    }
+  },
+  "acceptance_gates": {
+    "A1": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[2, 17], [265, 274], [314, 323], [364, 373]],
+      "observations": ["#/reported_actual/environment", "#/reported_actual/phases/A/worker_hardening", "#/reported_actual/phases/A/ingress"]
+    },
+    "A2": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[14, 14], [53, 55], [57, 59], [274, 274], [290, 291], [323, 323], [339, 340], [373, 373]],
+      "observations": ["#/reported_actual/phases/A/kernel_direct_access", "#/reported_actual/phases/A/ingress/ancillary_private_descriptors_received", "#/reported_actual/phases/B/base"]
+    },
+    "B1": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[18, 36], [40, 50], [103, 108], [118, 123], [133, 138]],
+      "observations": ["#/reported_actual/phases/B/authority", "#/reported_actual/phases/C/pre_publication_effect_prevented_by"]
+    },
+    "B2": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[37, 39], [51, 59]],
+      "observations": ["#/reported_actual/phases/B/base", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/base_published"]
+    },
+    "C": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[60, 138], [139, 198], [199, 225], [226, 240], [404, 404]],
+      "observations": ["#/reported_actual/phases/C"]
+    },
+    "D1": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[3, 3], [249, 267], [285, 285], [289, 289], [300, 316], [334, 334], [338, 338], [349, 366], [384, 384], [388, 388]],
+      "observations": ["#/reported_actual/phases/D", "#/reported_actual/phases/C/publication_counters/automatic_recovery_calls"]
+    },
+    "D2": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[275, 291], [324, 340], [374, 389], [390, 403]],
+      "observations": ["#/reported_actual/phases/D", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/d1_recovery_published", "#/reported_actual/phases/A/kernel_direct_access/checkpoints/d2_recovery_staged"]
+    },
+    "E1": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [[1, 1], [16, 16], [22, 22], [253, 253], [256, 263], [304, 304], [307, 312], [353, 353], [357, 362], [405, 412]],
+      "source_files": ["prepared.json", "inspection-summary.json", "cleanup.json"],
+      "observations": ["#/reported_actual/phases/E/inspection", "#/reported_actual/phases/E/cleanup"]
+    },
+    "E2": {
+      "result": "experimental_go",
+      "inclusive_jsonl_sequence_ranges": [],
+      "source_files": ["sway-before.json", "sway-prepared.json", "sway-before-cleanup.json", "sway-after-cleanup.json", "sway-compare-prepared.json", "sway-compare-before-cleanup.json", "sway-compare-after-cleanup.json", "sway-operator-log.txt"],
+      "occurs_outside_jsonl": true,
+      "observations": ["#/reported_actual/phases/E/sway_baseline"]
+    }
+  },
+  "repository_verification": {
+    "preflight_pr": 45,
+    "base_branch": "main",
+    "squash_merge_verified": true,
+    "reviewed_revision": "3c1cd6c515fab6e9210c374f014263f32fcc48c9",
+    "squash_merge": "c16cc6002ccb46538a805782e3624ec0c0a1db22",
+    "identical_git_tree": "0ce28b492a75cf0ab9cc02c90d80a3041614b444",
+    "approved_tar_sha256": "d07971e5d38a28d326bea8ad2b9e0ddc93eb0cc8843f0d084ab7debc6f07d74c",
+    "reviewed_revision_tar_digest_reproduced_locally": true
+  },
+  "static_review": {
+    "authority_fence": "decision_time_after_final_pin_and_grant_checks_under_policy_mutex",
+    "decision_and_link_handoff_share_policy_mutex": true
+  },
+  "local_regressions": {
+    "execution_context": "unprivileged_local_fixtures",
+    "unittest_discovery": [
+      {"pattern": "test_workspace_effect.py", "passed": 30},
+      {"pattern": "test_workspace_cross_uid*.py", "passed": 21},
+      {"pattern": "test_sway_baseline.py", "passed": 8}
+    ]
+  },
+  "evidence_limitations": {
+    "actual_run_rerun_during_source_audit": false,
+    "private_approval_issuance_and_execution_marker_available_for_local_audit": false,
+    "full_fixture_manifest_inspection_inventory_and_pre_run_unit_digest_available_for_local_audit": false,
+    "full_inspection_record_sha256_independently_recomputed": false,
+    "independent_access_to_private_filesystem_and_raw_sqlite_after_cleanup": false
+  },
+  "inferences": [
+    "The scoped Linux direct-access denials and successful mediated operation support the cross-UID workspace boundary under the tested conditions.",
+    "The attributed effect survived broker process interruption with retained storage.",
+    "The four Sway snapshots establish component equivalence at the captured checkpoints."
+  ],
+  "outside_qualification": [
+    "comprehensive_resource_isolation_for_either_uid",
+    "complete_host_guest_isolation",
+    "production_deployments",
+    "real_private_graphical_resources_and_continuous_graphical_isolation",
+    "host_power_loss_and_filesystem_rollback",
+    "absolute_wall_clock_bound_on_syscall_entry_visibility_or_completion",
+    "universal_exactly_once_effects",
+    "autonomous_agent_or_llm_execution"
+  ],
+  "gate_classifications": {
+    "D.2B.2": "historical_partial",
+    "D.2C.1": "experimental_local_go",
+    "D.2C.2": "experimental_cross_uid_go_in_qualified_scope",
+    "real_private_graphical_resources": "not_run",
+    "D5": "partial",
+    "M1.3B": "independent",
+    "D.2D": "proposed_not_implemented"
+  }
+}
