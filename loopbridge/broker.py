@@ -31,6 +31,7 @@ SCHEMA = {
     'revoke': {'session', 'grant'}, 'snapshot': {'session'},
     'discover': set(), 'capabilities': {'session'}, 'audit': {'session'}, 'acquire': {'session', 'ttl'},
     'release': {'session', 'lease', 'generation', 'epoch'},
+    'renew': {'session', 'lease', 'generation', 'epoch', 'ttl'},
     'invoke7': {'session', 'lease', 'generation', 'epoch', 'reference'},
     'events': {'session', 'epoch', 'cursor'},
 }
@@ -43,7 +44,7 @@ class Broker:
     connection_limits = (30, 180, 64)
 
     def __init__(self, identities, adapters, uid, journal, clock=time.monotonic,
-                 catalog=(), workspace=False, extra_capabilities=(), *, ingress_policy=None):
+                 catalog=(), workspace=False, extra_capabilities=(), *, ingress_policy=None, mission_runtime=None):
         self.identities, self.adapters, self.uid, self.clock = identities, adapters, uid, clock
         # D2: preserve the single-UID behavior unless a future trusted deployment
         # explicitly supplies a validated roster. Admission never grants authority.
@@ -53,8 +54,15 @@ class Broker:
             raise ValueError('invalid_ingress_peer_policy')
         self.ingress_policy = ingress_policy
         self.journal = journal
+        self.mission_runtime = mission_runtime
+        mission_seconds = mission_runtime.mission_seconds if mission_runtime else None
+        self.operation_history_limit = 32
+        if mission_seconds is not None:
+            self.connection_limits = (mission_seconds + 60, mission_seconds + 120,
+                                      1024 + 2 * (mission_seconds // 50 + 1))
+            self.operation_history_limit = 512
         self.sessions = {sid: Session(sid, clock, journal.blocked(sid), catalog, workspace,
-                                      extra_capabilities) for sid in adapters}
+                                      extra_capabilities, mission_seconds=mission_seconds) for sid in adapters}
         self.io = {sid: threading.Lock() for sid in adapters}
         self.audit = deque(maxlen=32)
         self.audit_lock = threading.Lock()
@@ -125,6 +133,9 @@ class Broker:
                             pending_effects='not_cancelled' if session.pending else 'none')
             if method == 'acquire':
                 return asdict(session.acquire(principal, connection.id, params['ttl']))
+            if method == 'renew':
+                return asdict(session.renew(principal, connection.id, params['lease'], params['generation'],
+                                            params['epoch'], params['ttl']))
             if method == 'release':
                 self.lease(session, connection, params)
                 session.fence('control.released')
@@ -254,9 +265,20 @@ class Broker:
         result = dict(status='unknown', operation=operation)
         sent = confirmed = storage_error = False
         adapter = self.adapters[session.id]
+        operation_deadline = (self.clock() + self.mission_runtime.operation(capability)
+                              if self.mission_runtime else None)
+
+        def adapter_call(method, argument=None):
+            if operation_deadline is None:
+                return adapter.call(method, argument) if argument is not None else adapter.call(method)
+            remaining = operation_deadline - self.clock()
+            if remaining <= 0:
+                fail('operation_timeout', -32060)
+            return adapter.call(method, argument, timeout=remaining)
+
         try:
             with self.io[session.id]:
-                adapter.call(prepare_method, argument)
+                adapter_call(prepare_method, argument)
                 with session.lock:
                     self.lease(session, connection, params)
                     session.require(principal, capability, target)
@@ -266,6 +288,8 @@ class Broker:
                         session.require(principal, extra_cap, extra_target)
                     if handle and (session.revision != handle.revision or self.clock() >= handle.expires):
                         fail('stale_reference', -32002)
+                    if operation_deadline is not None and self.clock() >= operation_deadline:
+                        fail('operation_timeout', -32060)
                     # Persist uncertainty before submitting any Desktop RPC.
                     self.journal.mark(session.id, operation)
                     deadline = min(session.lease.expires, session.expires(principal, capability, target))
@@ -275,13 +299,15 @@ class Broker:
                         deadline = min(deadline, session.expires(principal, extra_cap, extra_target))
                     if handle:
                         deadline = min(deadline, handle.expires)
+                    if operation_deadline is not None:
+                        deadline = min(deadline, operation_deadline)
                     if not connection.alive() or self.clock() >= deadline:
                         self.journal.clear(session.id)
                         fail('dispatch_fenced', -32002)
                     sent = True
                     # Worker receives a remaining budget independent of injected test clocks.
-                    adapter.call('send', time.monotonic() + max(0, deadline - self.clock()))
-                state = adapter.call('confirm')
+                    adapter_call('send', time.monotonic() + max(0, deadline - self.clock()))
+                state = adapter_call('confirm')
                 evidence = dict(source=adapter.source, state=state)
                 if len(encode(evidence)) > 4096:
                     raise ValueError('state_limit')
@@ -325,7 +351,7 @@ class Broker:
                     result['evidence'] = dict(source=adapter.source, state=None)
                 history = self.operations[session.id]
                 history[operation] = (principal, result['status'])
-                if len(history) > 32:
+                if len(history) > self.operation_history_limit:
                     history.popitem(last=False)
         return result
 
