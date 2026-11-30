@@ -48,7 +48,10 @@ import subprocess
 def run():
     env = dict(os.environ)
     if os.path.exists('/egress.sock'):
-        options = dict(idle_seconds=60, total_seconds=180) if os.path.exists('/mcp.sock') else {}
+        options = {}
+        if os.path.exists('/mcp.sock'):
+            options = dict(idle_seconds=int(os.environ.get('LOOP_PROVIDER_IDLE', 60)),
+                           total_seconds=int(os.environ.get('LOOP_PROVIDER_WINDOW', 180)))
         proxy = Forward('/egress.sock', 8181, **options)
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         env.update(HTTPS_PROXY='http://127.0.0.1:8181', HTTP_PROXY='http://127.0.0.1:8181')
@@ -59,7 +62,7 @@ raise SystemExit(run())
 """
 
 
-def confined_codex(folder, mounts, arguments):
+def confined_codex(folder, mounts, arguments, *, provider_window=None, provider_idle=60):
     binary = shutil.which('codex')
     if binary is None:
         raise ValueError('codex_cli_unavailable')
@@ -79,6 +82,9 @@ def confined_codex(folder, mounts, arguments):
         command.extend(('--ro-bind', str(helper), '/codex-code-mode-host'))
     for source, target in mounts:
         command.extend(('--ro-bind', str(source), target))
+    if provider_window is not None:
+        command.extend(('--setenv', 'LOOP_PROVIDER_WINDOW', str(provider_window),
+                        '--setenv', 'LOOP_PROVIDER_IDLE', str(provider_idle)))
     command.extend(('--', '/usr/bin/python3', '-B', '-c', INSIDE))
     command.extend(os.readlink('/proc/self/ns/' + ns) for ns in ('user', 'mnt', 'pid', 'net', 'ipc'))
     return command + list(arguments)

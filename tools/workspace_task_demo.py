@@ -29,11 +29,11 @@ DEFAULT_OBJECTIVE = 'Create a document containing: LoopEnvironment autonomous ex
 
 @contextmanager
 def fixture(root, objective, *, approval='automatic', supervision='autonomous', delegated=True,
-            delegation_window=180, wall_clock=time, expected_digest=None, objective_ttl=150):
+            delegation_window=180, wall_clock=time, expected_digest=None, objective_ttl=150, registry_ttl=180):
     owner, executor, grant_issuer, observer, supervisor = [token_hex(16) for _ in range(5)]
     environment, executor_id, resource, objective_id = [token_hex(16) for _ in range(4)]
     tokens = {actor: token_urlsafe(32) for actor in (owner, executor, grant_issuer, observer, supervisor)}
-    deadline = int(wall_clock()) + 180
+    deadline = int(wall_clock()) + registry_ttl
     raw = json.dumps(dict(
         version=1, generation=1, retired_verifiers=[],
         principals={actor: sha256(token.encode()).hexdigest() for actor, token in tokens.items()},
