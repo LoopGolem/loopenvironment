@@ -16,6 +16,8 @@ from experiments.registry_storage import _initialize_database
 from experiments.workspace_document import (CAPABILITY, DestinationExists, DocumentCreate, Observation,
                                             ResourceConflict, valid_pin)
 from experiments.workspace_effect_storage import AUDIT_PAGE, MAX_TTL, OPEN, Attempt, Scope, WorkspaceRegistry
+from experiments.workspace_tasks import (BINDING, POLICY_PREFIX, VERSION as TASK, Delegation, TaskAuthority,
+                                         catalogue, project, validate_binding)
 from loopbridge.authority import fail
 from loopbridge.broker import Server
 from loopbridge.service_ingress import CrossUIDIngress, PeerAdmission, bound_listener
@@ -80,6 +82,7 @@ class WorkspaceEffects:
         self._payloads = {}
         self._drivers = {}
         self._crossed = set()
+        self.tasks = None
 
     def grant(self, principal, permission, scope, *, expires_at):
         """Trusted, process-local provisioning. Replacement always fences the old generation."""
@@ -93,11 +96,23 @@ class WorkspaceEffects:
                 or not all(char in '0123456789abcdef' for char in scope.digest)
                 or scope.resource_id not in self.adapter.resources):
             raise ValueError('invalid_workspace_grant')
-        key = principal, permission, scope
         with self.access.identity_snapshot() as (_, enrolled):
-            if not enrolled(principal) or (key not in self._grants and len(self._grants) >= MAX_GRANTS):
-                raise ValueError('invalid_workspace_grant')
-            self._grants[key] = Grant(token_hex(16), expires_at)
+            self._install_grants({(principal, permission, scope): expires_at}, enrolled, replace=True)
+
+    def _install_grants(self, entries, enrolled, *, replace=False):
+        keys = entries.keys()
+        if (len(self._grants.keys() | keys) > MAX_GRANTS or not all(enrolled(key[0]) for key in keys)
+                or (not replace and self._grants.keys() & keys)):
+            raise ValueError('invalid_workspace_grant')
+        grants = {key: Grant(token_hex(16), deadline) for key, deadline in entries.items()}
+        self._grants.update(grants)
+        return grants
+
+    def revoke_task_delegation(self):
+        """Trusted, process-local revocation, ordered against the publication fence."""
+        if self.tasks is None:
+            raise ValueError('task_delegation_unavailable')
+        self.tasks.revoke(self)
 
     def revoke(self, principal, permission, scope):
         with self.access.identity_snapshot():
@@ -112,10 +127,12 @@ class WorkspaceEffects:
         tx.deadline = min(tx.deadline, grant.deadline)
         return grant
 
-    def dispatch(self, connection, method, params):
-        _validate(method, params)
-        command = method.removeprefix('effect.')
+    def dispatch(self, connection, method, params, *, task=False):
         try:
+            if task and method.startswith('task.'):
+                return self._task_request(connection, method, params)
+            _validate(method, params)
+            command = method.removeprefix('effect.')
             if command == 'authorize':
                 return self._admit(connection, params)
             attempt_id = params['attempt_id']
@@ -131,7 +148,27 @@ class WorkspaceEffects:
             code, message = ERROR_CODES[error.code]
             fail(message, code)
 
-    def _admit(self, connection, params):
+    def _task_request(self, connection, method, params):
+        if method == 'task.propose':
+            if params.keys() != SCHEMA['effect.authorize'] | {'environment_id', 'digest'}:
+                fail('invalid_params', -32602)
+            _validate('effect.authorize', {key: params[key] for key in SCHEMA['effect.authorize']})
+            if not _matches(OPAQUE_ID, params['environment_id']):
+                fail('invalid_params', -32602)
+            return self._admit(connection, params, task=True)
+        if method == 'task.status':
+            _validate('effect.status', params)
+            return self._observe(connection, 'audit', params['attempt_id'], None, task=True)
+        if method == 'task.catalogue':
+            if params.keys() != BINDING:
+                fail('invalid_params', -32602)
+            validate_binding(params)
+            with self.access.identity_snapshot() as (bound, enrolled), \
+                    self.registry.workspace_transaction(write=False) as tx:
+                return catalogue(self.tasks.require(tx, enrolled, bound(connection), params))
+        fail('method_not_found', -32601)
+
+    def _admit(self, connection, params, *, task=False):
         data = self.adapter.validate_request(params['content'])
         scope = Scope(params['attempt_id'], params['executor_id'], params['objective_id'], params['accepted_revision'],
                       params['capability'], params['resource_id'], sha256(data).hexdigest())
@@ -140,38 +177,79 @@ class WorkspaceEffects:
             actor = self.access._verify(RegistryRequest(connection, params['content'], None))
             if actor is None:
                 fail('denied')
-            with self.registry.workspace_transaction() as tx:
-                authorizer = self._grant(tx, actor, 'authorize', scope)
-                target = tx.target(scope.objective_id)
-                if (target is None or target.executor_id != scope.executor_id or not enrolled(target.principal)
-                        or target.executor_state != 'available' or target.objective_state != 'accepted'
-                        or target.objective_revision != scope.accepted_revision):
-                    fail('denied')
-                performer = self._grant(tx, target.principal, 'perform', scope)
-                tx.deadline = min(tx.deadline, target.deadline)
-                old = tx.find_request(actor, request_id)
-                if old is not None:
-                    if (old.scope, old.ttl_seconds, old.size) != (scope, ttl, len(data)):
-                        fail('request_conflict', -32044)
-                    return tx.history(old, 0)[0].receipt(old)
-                if tx.find(scope.attempt_id) is not None:
-                    fail('request_conflict', -32044)
-                try:
-                    with self.adapter.resource(scope.resource_id) as resource:
-                        self.adapter.require_vacant(resource)
-                        pin = resource.identity
-                except DestinationExists:
-                    fail('destination_exists', -32061)
-                except (ResourceConflict, RegistryError, OSError):
-                    fail('resource_unavailable', -32062)
-                deadline = min(tx.deadline, tx.now + ttl)
-                tx.deadline = deadline
-                attempt = Attempt(scope, token_hex(16), actor, target.principal, target.executor_revision,
-                                  request_id, ttl, deadline, authorizer.generation, performer.generation,
-                                  *pin, len(data))
-                receipt = tx.admit(attempt).receipt(attempt)
-            self._payloads[attempt.id] = data
+            issued = {}
+            try:
+                with self.registry.workspace_transaction() as tx:
+                    reason = None
+                    if task:
+                        policy = self.tasks.authorize(tx, enrolled, actor, scope, params)
+                        actor, reason = policy.grant_issuer, policy.provenance
+                        prior = tx.task_attempt(scope, POLICY_PREFIX)
+                        if prior is not None:
+                            admission = tx.history(prior, 0)[0]
+                            if ((prior.scope, prior.request_id, prior.ttl_seconds, prior.authorizer, admission.reason)
+                                    != (scope, request_id, ttl, actor, reason)):
+                                fail('request_conflict', -32044)
+                            if (self._grant(tx, actor, 'authorize', scope).generation != prior.authorizer_generation
+                                    or self._grant(tx, prior.performer, 'perform', scope).generation
+                                    != prior.performer_generation):
+                                fail('denied')
+                            return admission.receipt(prior)
+                        entries = {key: policy.expires_at if key[1] in ('status', 'audit')
+                                   else min(tx.deadline, tx.now + ttl)
+                                   for key in self.tasks.entries(policy, scope)}
+                        try:
+                            issued = self._install_grants(entries, enrolled)
+                        except ValueError:
+                            fail('denied')
+                    attempt, receipt = self._record_admission(
+                        tx, enrolled, actor, scope, request_id, ttl, len(data), reason)
+            except Exception as error:
+                # An ambiguous commit may have retained the attempt. Preserve its
+                # read scope for reconciliation, without ever replaying publication.
+                if isinstance(error, RegistryError) and error.code is Error.COMMIT_UNKNOWN:
+                    if task:
+                        self.tasks.issued.update(issued)
+                else:
+                    for key in issued:
+                        del self._grants[key]
+                raise
+            if task:
+                self.tasks.issued.update(issued)
+            if attempt is not None:
+                self._payloads[attempt.id] = data
             return receipt
+
+    def _record_admission(self, tx, enrolled, actor, scope, request_id, ttl, size, reason):
+        authorizer = self._grant(tx, actor, 'authorize', scope)
+        target = tx.target(scope.objective_id)
+        if (target is None or target.executor_id != scope.executor_id or not enrolled(target.principal)
+                or target.executor_state != 'available' or target.objective_state != 'accepted'
+                or target.objective_revision != scope.accepted_revision):
+            fail('denied')
+        performer = self._grant(tx, target.principal, 'perform', scope)
+        tx.deadline = min(tx.deadline, target.deadline)
+        old = tx.find_request(actor, request_id)
+        if old is not None:
+            if reason is not None or (old.scope, old.ttl_seconds, old.size) != (scope, ttl, size):
+                fail('request_conflict', -32044)
+            return None, tx.history(old, 0)[0].receipt(old)
+        if tx.find(scope.attempt_id) is not None:
+            fail('request_conflict', -32044)
+        try:
+            with self.adapter.resource(scope.resource_id) as resource:
+                self.adapter.require_vacant(resource)
+                pin = resource.identity
+        except DestinationExists:
+            fail('destination_exists', -32061)
+        except (ResourceConflict, RegistryError, OSError):
+            fail('resource_unavailable', -32062)
+        deadline = min(tx.deadline, tx.now + ttl)
+        tx.deadline = deadline
+        attempt = Attempt(scope, token_hex(16), actor, target.principal, target.executor_revision,
+                          request_id, ttl, deadline, authorizer.generation, performer.generation,
+                          *pin, size)
+        return attempt, tx.admit(attempt, reason=reason).receipt(attempt)
 
     @staticmethod
     def _lookup(tx, bound, connection, attempt_id):
@@ -181,14 +259,19 @@ class WorkspaceEffects:
             fail('denied')
         return actor, attempt
 
-    def _observe(self, connection, permission, attempt_id, after):
+    def _observe(self, connection, permission, attempt_id, after, *, task=False):
         with self.access.identity_snapshot() as (bound, _), self.registry.workspace_transaction(write=False) as tx:
             actor, attempt = self._lookup(tx, bound, connection, attempt_id)
             self._grant(tx, actor, permission, attempt.scope)
             event = tx.latest(attempt)
             view = dict(id=attempt_id, revision=event.revision, state=event.state,
                         supervision=event.supervision, effect=event.effect)
-            if permission == 'audit':
+            if task:
+                admission = tx.history(attempt, 0)[0]
+                if not admission.reason or not admission.reason.startswith(POLICY_PREFIX):
+                    fail('denied')
+                view = project(attempt, event, admission, *tx.effect_evidence(attempt))
+            elif permission == 'audit':
                 events = tx.history(attempt, after)
                 view.update(scope=asdict(attempt.scope), operation_id=attempt.operation_id,
                             authorizer=attempt.authorizer, performer=attempt.performer,
@@ -257,6 +340,12 @@ class WorkspaceEffects:
                 != (attempt.scope.executor_id, attempt.performer, 'available', attempt.executor_revision,
                     'accepted', attempt.scope.accepted_revision)):
             return 'revoked'
+        admission = tx.history(attempt, 0)[0]
+        if admission.reason and admission.reason.startswith(POLICY_PREFIX):
+            if (self.tasks is None or not self.tasks.active
+                    or self.tasks.delegation.provenance != admission.reason
+                    or not enrolled(self.tasks.delegation.objective_issuer)):
+                return 'revoked'
         if tx.sample() >= min(auth.deadline, perform.deadline, advance.deadline, attempt.deadline, target.deadline):
             return 'expired'
         return None
@@ -395,7 +484,7 @@ class WorkspaceEffects:
         if matched:
             previous = tx.event(attempt, previous, 'effect_observed', previous.state,
                                 effect='observed', reason=apply_error)
-        if observed.synchronized:
+        if matched and observed.synchronized:
             state = 'reconciled' if recovering else 'completed'
             tx.event(attempt, previous, state, state, effect='confirmed')
         else:
@@ -423,18 +512,26 @@ class WorkspaceBroker(RegistryLabBroker):
     versions = wire_versions = (REGISTRY, VERSION)
     _registry_type = WorkspaceRegistry
 
-    def configure_workspace(self, root, resources):
+    def configure_workspace(self, root, resources, delegation=None):
         self.effects = WorkspaceEffects(self.registry, self.access, DocumentCreate(root, resources))
         self.effects.recover()
+        if delegation is not None:
+            if type(delegation) is not Delegation:
+                raise ValueError('invalid_task_delegation')
+            self.effects.tasks = TaskAuthority(delegation)
+            self.effects.tasks.validate(self.effects)
+        self.versions = self.wire_versions = (REGISTRY, VERSION, TASK)
 
     def audit_request(self, connection, version, method, outcome):
         # The workspace ledger contains bounded, sanitized decisions.
         pass
 
     def handle_request(self, connection, version, method, params):
-        if version == VERSION and method != 'auth':
+        if version in (VERSION, TASK) and method != 'auth':
             self.access.require(connection)
-            return self.effects.dispatch(connection, method, params)
+            if version == TASK and self.effects.tasks is None and method != 'task.status':
+                fail('denied')
+            return self.effects.dispatch(connection, method, params, task=version == TASK)
         return super().handle_request(connection, REGISTRY, method, params)
 
 
@@ -444,14 +541,14 @@ def initialize_workspace_database(root, *, wall_clock=time):
 
 @contextmanager
 def serve_workspace(root, *, resources, database_pin, policy_pin, ingress=None,
-                    wall_clock=time, clock=monotonic):
+                    wall_clock=time, clock=monotonic, delegation=None):
     """Profile with pinned storage and explicit local or preprovisioned cross-UID ingress."""
     if (not 1 <= len(resources) <= MAX_RESOURCES
             or any(not _matches(OPAQUE_ID, key) or not valid_pin(pin) for key, pin in resources.items())):
         raise ValueError('invalid_workspace_resources')
 
     def configure(broker):
-        broker.configure_workspace(root, resources)
+        broker.configure_workspace(root, resources, delegation)
 
     if ingress is not None:
         if type(ingress) is not CrossUIDIngress or ingress.private_root != root:
