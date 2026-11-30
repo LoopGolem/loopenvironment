@@ -98,8 +98,13 @@ class ModelAdapter(unittest.TestCase):
 
     def test_blocked_transport_times_out_and_can_be_cancelled(self):
         release = Event()
-        try:
-            with fake_provider(lambda context: release.wait(3) and proposed(context)) as (planner, _):
+
+        def delayed_response(_):
+            release.wait(3)
+            return '{"outcome":"unsupported_objective"}'
+
+        with fake_provider(delayed_response) as (planner, _):
+            try:
                 for cancel, expected in ((False, 'expired'), (True, 'cancelled')):
                     event = Event()
                     timer = Timer(0.15, event.set)
@@ -112,8 +117,8 @@ class ModelAdapter(unittest.TestCase):
                         self.assertEqual(stopped.exception.outcome, expected)
                     finally:
                         timer.cancel()
-        finally:
-            release.set()
+            finally:
+                release.set()
 
 
 if __name__ == '__main__':
