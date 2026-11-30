@@ -21,6 +21,8 @@
 LoopShell is a useful graphical client, not a universal access gateway; independent API consumers must retain supported authorized paths. Visibility is an operator strategy and UX concern, never identity evidence. A GUI prototype cannot claim a production-grade security boundary. V0.7.1 unrestricted-host isolation is PARTIAL; the D5 matrix and trusted input handoff gate remain open. No requirement for a specific provider, Linux image or external product is added.
 
 This ADR refines ADR 0011 and preserves ADRs 0007, 0008, 0010 and 0012.
+[ADR 0014](0014-delegated-task-execution.md) refines the mission authority
+and autonomy defaults.
 
 ## Open questions
 

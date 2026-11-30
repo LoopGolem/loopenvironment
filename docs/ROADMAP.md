@@ -119,7 +119,7 @@ The next hardening milestone is the [D5 qualification matrix](design/TRUSTED_SER
   - [D.2B.2](labs/LOOPSHELL_V0_8_D2B2_CROSS_UID_EXECUTION.md) is **PARTIAL overall**. Operator-supplied terminal output from an independent Debian Lab clone supports **experimental GO** for phases A–D and **GO** for fixture cleanup. The installed unit baseline was preserved. Aggregate graphical baseline preservation is **INCONCLUSIVE** under the original criteria. No security violation was observed. Real private graphical resources remain **NOT RUN**. The [revised graphical baseline](labs/LOOPSHELL_V0_8_D2B1_CROSS_UID_PREFLIGHT.md#baseline-gráfico-para-qualificações-futuras) applies to future runs.
   - [D.2C.1](labs/LOOPSHELL_V0_8_D2C1_MEDIATED_WORKSPACE.md) records **experimental local GO** for the first mediated workspace document in the disposable same-UID profile.
   - [D.2C.2](labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md) records **experimental cross-UID GO** for the disposable workspace profile. The audit of the original sanitized records corroborated the operator's reviewed findings across all nine gates, including guarded cleanup and all four Sway baseline checkpoints.
-  - [D.2D](design/LOOPSHELL_V0_8_D2D_AGENT_MISSION.md) proposes the first autonomous experimental agent mission. Implementation and qualification are pending.
+  - [D.2D](design/LOOPSHELL_V0_8_D2D_AGENT_MISSION.md) implements the first autonomous workspace task and optional planner adapter. The workspace demo has local functional evidence. Live model and new cross-UID runs remain **NOT RUN**.
 
 Mission, session, controller lease, observation surface and event stream have distinct lifecycles. An operator's biological nature grants no authority; API or physical input is not proof of a human. Handoff remains a **separate future qualification**. D5 host security remains **PARTIAL**. The M1.3B trusted input and semantic barriers remain independent.
 
@@ -141,15 +141,22 @@ remain **NOT RUN**, and D5 remains **PARTIAL**. M1.3B and V0.8 presentation
 retain their own gates. [Acceptance matrix](design/LOOPSHELL_V0_8_D2C2_ACCEPTANCE.md) ·
 [Reviewed observations](labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md)
 
-#### V0.8-D.2D — Proposed supervised autonomous mission
+#### V0.8-D.2D — Bounded autonomous task
 
-The proposed experiment starts with a natural-language objective and a
-client-generated structured plan. A separate grant issuer authorizes the
-exact operation, LoopBridge mediates supervised workspace document creation,
-and independent evidence informs the mission verdict. A read-only observer
-can follow the objective, plan, authorization, progress and result under
-separate grants. The proposal uses the D.2C.2 capability and remains open
-for review. [Architecture and acceptance outline](design/LOOPSHELL_V0_8_D2D_AGENT_MISSION.md)
+The [task profile](design/LOOPSHELL_V0_8_D2D_AGENT_MISSION.md) reuses the
+Registry, pinned workspace grants, and publication evidence. It defaults
+to automatic approval inside an explicit delegation and allows autonomous
+progression from paused admission. D.2D.1 has **LOCAL FUNCTIONAL GO** with
+the deterministic client. D.2D.2 adds a provider-neutral planner, a
+chat-completions adapter and a synthetic loopback proof. Live model and
+cross-UID task execution are **NOT RUN**.
+
+#### V0.8-D.2E — Application interaction
+
+Start with [bounded semantic observation and representative application tasks](labs/LOOPSHELL_V0_8_D2E_APPLICATIONS.md).
+Keep ordinary application usability separate from D5 and the trusted
+preemption gates. Expand the allowlisted application contracts after
+observing concrete gaps in the disposable graphical profile.
 
 ### V0.9 — Observable Actuation
 

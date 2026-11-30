@@ -161,6 +161,23 @@ class Transaction:
             (objective_id,)).fetchone()
         return Target(*row) if row else None
 
+    def objective_details(self, objective_id):
+        return self.db.execute('SELECT issuer, text FROM objectives WHERE id=?', (objective_id,)).fetchone()
+
+    def task_attempt(self, scope, prefix):
+        return self._attempt(
+            "objective_id=? AND accepted_revision=? AND id IN (SELECT attempt_id FROM workspace_events "
+            "WHERE revision=1 AND substr(reason, 1, ?) = ?)",
+            (scope.objective_id, scope.accepted_revision, len(prefix), prefix))
+
+    def effect_evidence(self, attempt):
+        return self.db.execute(
+            "SELECT max(CASE WHEN kind='prepared' THEN revision END), "
+            "max(CASE WHEN kind='dispatched' THEN revision END), "
+            "max(CASE WHEN kind='effect_observed' AND effect='observed' THEN revision END), "
+            "max(CASE WHEN kind IN ('completed', 'reconciled') AND effect='confirmed' THEN revision END) "
+            "FROM workspace_events WHERE attempt_id=?", (attempt.id,)).fetchone()
+
     def _attempt(self, clause, values):
         row = self.db.execute('SELECT * FROM workspace_attempts WHERE ' + clause, values).fetchone()
         return Attempt.from_row(row) if row else None
@@ -177,13 +194,13 @@ class Transaction:
             raise RegistryError(Error.INVALID_STORAGE)
         return [Attempt.from_row(row) for row in rows]
 
-    def admit(self, attempt):
+    def admit(self, attempt, *, reason=None):
         if self.db.execute('SELECT count(*) FROM workspace_attempts').fetchone()[0] >= MAX_ATTEMPTS:
             raise RegistryError(Error.CAPACITY)
         values = (*astuple(attempt.scope), *astuple(attempt)[1:])
         self.db.execute('INSERT INTO workspace_attempts VALUES (' + ','.join('?' for _ in values) + ')', values)
         return self.event(attempt, None, 'admitted', 'ready', actor=attempt.authorizer, supervision='paused',
-                          effect='none')
+                          effect='none', reason=reason)
 
     def prepared(self, attempt, pin):
         self.db.execute('UPDATE workspace_attempts SET stage_dev=?, stage_ino=? WHERE id=?', (*pin, attempt.id))

@@ -156,3 +156,14 @@ D.2C.2 records experimental cross-UID GO for that single capability in a
 disposable Debian Lab workspace. The operator's reviewed run covered Linux
 direct-access denial, a mediated effect, restart reconciliation and guarded
 cleanup. [Cross-UID qualification](labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md)
+
+## Experimental bounded task execution in V0.8-D.2D
+
+The [task profile](design/LOOPSHELL_V0_8_D2D_AGENT_MISSION.md) evaluates
+a structured proposal against explicit owner delegation and issues the
+existing exact workspace grants. The executor advances paused admission
+through supervised `effect.*` calls. An audit-authorized projection
+correlates dispatch, independent observation, confirmation, and a task
+verdict. Planning runs on the client side. This profile uses the
+same-UID disposable fixture. Its cross-UID task integration remains
+**NOT RUN**.

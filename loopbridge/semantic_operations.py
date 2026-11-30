@@ -236,11 +236,10 @@ class SemanticOperations:
             if policy.form_text:
                 from . import browser
                 return browser.prepare_action(self.desktop, target, requested, fresh)
-            verify = self.desktop.action_effect(policy, target, role, name, requested)
 
             def send():
                 query = fresh().queryAction()
                 return query.doAction(action_index(query))
 
-            return Prepared(send, verify)
+            return self.desktop.action_effect(policy, target, role, name, requested, send)
         raise Refused('unsupported_operation')

@@ -4,6 +4,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 import os
+import re
 import secrets
 import subprocess
 import tempfile
@@ -23,6 +24,11 @@ from .semantic_operations import (POLICIES, Prepared, SemanticOperations, action
 
 EDITED_DOCUMENT = 'report.txt'
 PAGE = 8
+SUMMARY_PAGE = 6
+SUMMARY_STATES = {'checked', 'editable', 'enabled', 'expanded', 'focused', 'multi_line',
+                  'selectable', 'selected', 'sensitive', 'showing'}
+SUMMARY_INTERFACES = {'EditableText', 'Selection', 'Text', 'Value'}
+SUMMARY_ACTIONS = {'activate', 'click', 'page.save', 'press', 'select', 'toggle'}
 
 
 @dataclass
@@ -263,35 +269,62 @@ class Desktop:
         path, node = matches[0]
         return dict(status='matched', element=self.describe(target, path, node), source='atspi')
 
-    def search(self, app, token, query, offset):
+    def search(self, app, token, query, offset, *, compact=False):
         target, frame = self.resolve(app, token)
         pending = self.tree_start(app, frame)
         matches, cursor, visited, omitted = [], 0, 0, False
         query = query.strip().casefold()
+        page_size = SUMMARY_PAGE if compact else PAGE
+        more_matches = False
         while pending and visited < 512:
             path, node = pending.pop()
             if node is None:
                 omitted = True
                 continue
             visited += 1
-            role, name, interfaces = semantic_signature(node)
-            if role == 'password text' or 'protected' in state_flags(node):
+            signature = semantic_signature(node)
+            role, name, interfaces = signature
+            flags = state_flags(node)
+            if role == 'password text' or 'protected' in flags:
                 continue
-            labels, truncated = actions(node, interfaces, limit=64)
+            labels, truncated = ([], False) if compact else actions(node, interfaces, limit=64)
             omitted |= truncated
-            label = ' '.join([role, self.label(app, name), *filter(None, labels)])
-            if query in label.casefold():
-                if len(matches) >= PAGE:
-                    return dict(elements=matches, next=cursor, truncated=omitted, searched=visited)
+            name = self.label(app, name)
+            label = ' '.join([role, name, *filter(None, labels)])
+            relevant = (not compact or role == 'frame' or ('showing' in flags
+                        and ('Action' in interfaces or SUMMARY_INTERFACES.intersection(interfaces)
+                             or 'focused' in flags)))
+            if relevant and query in label.casefold():
+                if len(matches) >= page_size:
+                    more_matches = True
+                    break
                 if cursor >= offset:
-                    matches.append(self.describe(target, path, node))
+                    if compact:
+                        try:
+                            native_actions, actions_truncated = actions(node, interfaces)
+                        except self.atspi_errors:
+                            native_actions, actions_truncated = [], True
+                        matches.append(dict(
+                            path=list(path), parent=list(path[:-1]) if path else None,
+                            role=short(role, 24), name=short(name, 40), state=sorted(flags & SUMMARY_STATES),
+                            interfaces=sorted(SUMMARY_INTERFACES.intersection(interfaces)),
+                            native_actions=sorted(SUMMARY_ACTIONS.intersection(native_actions)),
+                            actions_incomplete=actions_truncated,
+                            ref=self.reference(Target(app, target.window, target.frame, path, node, signature)),
+                        ))
+                    else:
+                        matches.append(self.describe(target, path, node))
                 cursor += 1
             count = node.childCount
             if count < 0 or count > 128 or (count and len(path) >= 40):
                 omitted = True
                 continue
             pending.extend(((*path, index), node[index]) for index in reversed(range(count)))
-        return dict(elements=matches, next=None, truncated=omitted or bool(pending), searched=visited)
+        view = dict(elements=matches, next=cursor if more_matches else None,
+                    truncated=omitted or (bool(pending) and not more_matches), searched=visited)
+        if compact:
+            view.update(app=app, window=str(target.window['id']), source='atspi', trust='untrusted_observation')
+        return view
 
     def query(self, method, app, params):
         if method == 'session.capture':
@@ -327,8 +360,9 @@ class Desktop:
             target, node = self.resolve(app, params['ref'])
             return dict(window=str(target.window['id']), role=node.getRoleName(),
                         name=self.label(app, node.name), semantic='correlated', source='atspi')
-        if method == 'element.search':
-            return self.search(app, params['ref'], params['query'], params['offset'])
+        if method in ('element.search', 'element.summary'):
+            return self.search(app, params['ref'], params['query'], params['offset'],
+                               compact=method == 'element.summary')
         if method == 'element.find':
             return self.find(app, params['ref'], params)
         if method == 'element.tree':
@@ -513,18 +547,20 @@ class Desktop:
             raise Refused('workspace_size_limit')
         return path, query.getText(0, query.characterCount), 'showing' in state_flags(documents[0])
 
-    def action_effect(self, policy, target, role, name, action):
-        if ('invoke' in policy.effects and action == 'click'
-                and role in ('push button', 'button') and len(name) == 1 and name in '0123456789'):
-            before = texts(target.frame)
-            return lambda: self.verify_digit(target.app, target, before, name)
+    def action_effect(self, policy, target, role, name, action, send):
+        if 'invoke' in policy.effects and action == 'click' and role in ('push button', 'button'):
+            if len(name) == 1 and name in '0123456789':
+                before = texts(target.frame)
+                return Prepared(send, lambda: self.verify_digit(target.app, target, before, name))
+            if name in ('+', '='):
+                return self.prepare_addition(target, name, send)
         if action == 'page.save' and action in policy.effects and role == 'frame':
             document, buffer, _ = self.document_contents(target)
             # GtkSourceView appends an implicit final newline on disk.
             expected = buffer + '\n'
             if expected == self.workspace.read(document):
                 raise Refused('no_change')
-            return lambda: wait_for(lambda: self.workspace.confirm(document, expected), timeout=4)
+            return Prepared(send, lambda: wait_for(lambda: self.workspace.confirm(document, expected), timeout=4))
         raise Refused('operation_outside_app_policy')
 
     def prepare_close(self, app):
@@ -558,6 +594,34 @@ class Desktop:
             return state
 
         return Prepared(send, lambda: wait_for(verify, timeout=7))
+
+    def prepare_addition(self, target, key, send):
+        pattern = r'[0-9]{1,6}' if key == '+' else r'([0-9]{1,6})\+([0-9]{1,6})'
+        before = texts(target.frame)
+        matches = [(path, value, match) for path, value in before.items()
+                   if (match := re.fullmatch(pattern, value))]
+        if len(matches) != 1:
+            raise Refused('calculator_addition_precondition')
+        path, expression, match = matches[0]
+        expected = expression + '+' if key == '+' else str(sum(map(int, match.groups())))
+
+        def guarded_send():
+            if texts(target.frame) != before:
+                raise Refused('calculator_display_changed')
+            return send()
+
+        def verify():
+            records, frame, _, _ = self.match(target.app)
+            if target.window not in records or frame != target.frame:
+                raise Refused('window_changed')
+            actual = texts(frame)
+            if actual.get(path) != expected:
+                raise Refused('result_not_confirmed')
+            if key == '+' and actual != before | {path: expected}:
+                raise Refused('result_not_confirmed')
+            return dict(display=actual[path])
+
+        return Prepared(guarded_send, lambda: wait_for(verify, timeout=3))
 
     def verify_digit(self, app, target, before, digit):
         def verify():

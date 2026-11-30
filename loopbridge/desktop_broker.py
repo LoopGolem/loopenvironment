@@ -18,6 +18,7 @@ READS = {
     'element.tree': {'ref', 'offset', 'depth'},
     'element.find': {'ref', 'role', 'name', 'interface', 'action'},
     'element.search': {'ref', 'query', 'offset'},
+    'element.summary': {'ref', 'query', 'offset'},
     'element.actions': {'ref'},
     'element.inspect': {'ref'},
     'element.refresh': {'ref'},
@@ -119,6 +120,8 @@ class DesktopBroker(Broker):
             fail('invalid_offset', -32602)
         if 'depth' in params and (type(params['depth']) is not int or not 0 <= params['depth'] <= 40):
             fail('invalid_depth', -32602)
+        if method == 'element.summary' and (type(params['query']) is not str or len(params['query']) > 80):
+            fail('invalid_query', -32602)
         if 'index' in params and (type(params['index']) is not int or not 0 <= params['index'] < 128):
             fail('invalid_selection_index', -32602)
         principal = self.authenticated(connection)
@@ -230,6 +233,9 @@ class DesktopBroker(Broker):
                 session.require(principal, read_capability, target)
             if handle and self.clock() >= handle.expires + grace:
                 fail('stale_reference', -32002)
+            if method == 'element.summary':
+                result.update(session=session.id, epoch=session.epoch, revision=revision,
+                              generation=session.generation)
             if method == 'element.find' and result.get('status') == 'matched':
                 result['element']['ref'] = self.bind(session, connection, app, result['element']['ref'])
             if method == 'element.refresh':
