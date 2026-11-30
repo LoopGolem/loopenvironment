@@ -30,7 +30,8 @@ class WorkspaceTask(unittest.TestCase):
                        resource_path(root, policy.resource_id) / FINAL)
 
     def test_autonomous_completion_requires_independently_verified_effect(self):
-        with self.profile() as (executor, observer, _, objective_id, policy, _, path):
+        now = int(time())
+        with self.profile(wall_clock=lambda: now) as (executor, observer, _, objective_id, policy, effects, path):
             result = run_task(executor, objective_id, DeterministicPlanner())
             self.assertEqual(result['outcome'], 'completed')
             self.assertEqual(result['authorization']['issuer'], policy.grant_issuer)
@@ -39,6 +40,9 @@ class WorkspaceTask(unittest.TestCase):
             self.assertLess(result['progress']['dispatched_revision'], result['effect']['observed_revision'])
             self.assertLess(result['effect']['observed_revision'], result['effect']['confirmed_revision'])
             with observer.connect(VERSION, 5) as rpc:
+                self.assertEqual(rpc.call('task.status', attempt_id=result['attempt_id']), result)
+                effects.revoke_task_delegation()
+                now = result['authorization']['expires_unix_ms'] // 1000
                 self.assertEqual(rpc.call('task.status', attempt_id=result['attempt_id']), result)
                 with self.assertRaisesRegex(Fault, '^denied$'):
                     rpc.call('effect.continue', attempt_id=result['attempt_id'], expected_revision=1,
@@ -83,6 +87,36 @@ class WorkspaceTask(unittest.TestCase):
                 self.assertEqual(rpc.call('task.status', attempt_id=receipt['id'])['outcome'], 'paused')
             self.assertFalse(path.exists())
 
+    def test_authenticated_proposal_cannot_substitute_an_unrelated_document_effect(self):
+        with self.profile('Open the calculator and calculate 2 + 3') as (
+                executor, _, _, objective_id, policy, effects, path):
+            proposal = self.proposal(executor, objective_id, policy)
+            with executor.connect(VERSION, 5) as rpc:
+                with self.assertRaisesRegex(Fault, '^unsupported_objective$'):
+                    rpc.call('task.propose', **proposal)
+                with self.assertRaisesRegex(Fault, '^denied$'):
+                    rpc.call('task.status', attempt_id=proposal['attempt_id'])
+            self.assertFalse(effects.tasks.issued)
+            self.assertEqual(list(path.parent.iterdir()), [])
+
+    def test_historical_unrelated_effect_remains_confirmed_without_a_completed_task(self):
+        with self.profile('Open the calculator and calculate 2 + 3') as (
+                executor, observer, _, objective_id, policy, _, path):
+            proposal = self.proposal(executor, objective_id, policy)
+            attempt = {'attempt_id': proposal['attempt_id']}
+            with executor.connect(VERSION, 5) as rpc:
+                # Reproduce an admission by the previous policy for the retained ledger.
+                with patch('experiments.workspace_tasks.document_directive', return_value=proposal['content']):
+                    receipt = rpc.call('task.propose', **proposal)
+                rpc.call('effect.continue', **attempt, expected_revision=receipt['revision'],
+                         request_id=token_hex(16))
+            with observer.connect(VERSION, 5) as rpc:
+                view = rpc.call('task.status', **attempt)
+            self.assertEqual(view['outcome'], 'operator_review_required')
+            self.assertEqual(view['effect']['state'], 'confirmed')
+            self.assertIsNotNone(view['effect']['confirmed_revision'])
+            self.assertEqual(path.read_text(), proposal['content'])
+
     def test_missing_revoked_expired_and_manual_policy(self):
         for configuration, verdict in ((dict(delegated=False), 'authorization_denied'),
                                        (dict(approval='manual'), 'operator_review_required'),
@@ -123,8 +157,25 @@ class WorkspaceTask(unittest.TestCase):
                         rpc.call('effect.cancel', **attempt, expected_revision=prepared['revision'],
                                  request_id=token_hex(16))
                 with observer.connect(VERSION, 5) as rpc:
-                    self.assertEqual(rpc.call('task.status', **attempt)['outcome'], 'paused' if revoke else 'cancelled')
+                    view = rpc.call('task.status', **attempt)
+                self.assertEqual(view['outcome'], 'authorization_denied' if revoke else 'cancelled')
+                if revoke:
+                    self.assertEqual(view['progress']['supervision'], 'paused')
+                    self.assertEqual(view['progress']['revision'], prepared['revision'])
                 self.assertFalse(path.exists())
+
+    def test_paused_attempt_expiry_is_visible_under_the_independent_read_grant(self):
+        now = int(time())
+        with self.profile(wall_clock=lambda: now) as (executor, observer, _, oid, _, _, path):
+            result = run_task(executor, oid, DeterministicPlanner(), paused=True)
+            self.assertEqual(result['outcome'], 'paused')
+            now = result['authorization']['expires_unix_ms'] // 1000
+            with observer.connect(VERSION, 5) as rpc:
+                view = rpc.call('task.status', attempt_id=result['attempt_id'])
+            self.assertEqual(view['outcome'], 'expired')
+            self.assertEqual(view['progress'], result['progress'])
+            self.assertEqual(view['effect']['state'], 'none')
+            self.assertFalse(path.exists())
 
     def test_owner_can_require_supervised_progress_independent_of_approval(self):
         with self.profile(supervision='supervised') as (executor, observer, supervisor, oid, _, _, path):

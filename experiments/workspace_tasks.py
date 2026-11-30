@@ -82,11 +82,12 @@ class TaskAuthority:
                 or scope.capability != CAPABILITY or params['digest'] != scope.digest):
             fail('denied')
         literal = document_directive(objective)
-        if literal is not None:
-            if not literal.strip():
-                fail('clarification_required', -32065)
-            if params['content'] != literal:
-                fail('denied')
+        if literal is None:
+            fail('unsupported_objective', -32066)
+        if not literal.strip():
+            fail('clarification_required', -32065)
+        if params['content'] != literal:
+            fail('denied')
         if policy.approval == 'manual':
             fail('operator_review_required', -32064)
         return policy
@@ -140,20 +141,24 @@ def content_digest(content):
 
 
 def project(attempt, latest, admission, prepared_revision, dispatched_revision,
-            observed_revision, confirmed_revision):
-    """Project a task verdict from the authorized ledger and its independent inspection."""
+            observed_revision, confirmed_revision, *, objective, authority_failure=None):
+    """Compare the verified effect to the independent criterion in the accepted objective."""
+    scope = attempt.scope
     state, effect = latest.state, latest.effect
     confirmed = (state in ('completed', 'reconciled') and effect == 'confirmed'
                  and confirmed_revision == latest.revision
                  and dispatched_revision is not None and observed_revision is not None
                  and dispatched_revision < observed_revision < confirmed_revision)
     if confirmed:
-        outcome = 'completed'
+        literal = document_directive(objective)
+        matches = (literal is not None and bool(literal.strip())
+                   and sha256(literal.encode('utf-8')).hexdigest() == scope.digest)
+        outcome = 'completed' if matches else 'operator_review_required'
     elif state == 'cancelled':
         outcome = 'cancelled'
-    elif state == 'expired':
+    elif state == 'expired' or authority_failure == 'expired':
         outcome = 'expired'
-    elif state == 'revoked':
+    elif state == 'revoked' or authority_failure == 'revoked':
         outcome = 'authorization_denied'
     elif state in ('failed', 'interrupted'):
         outcome = 'failed'
@@ -163,7 +168,6 @@ def project(attempt, latest, admission, prepared_revision, dispatched_revision,
         outcome = 'paused'
     else:
         outcome = 'in_progress'
-    scope = attempt.scope
     return dict(
         version=VERSION, task_id=scope.objective_id, objective_id=scope.objective_id,
         accepted_revision=scope.accepted_revision, executor_id=scope.executor_id,

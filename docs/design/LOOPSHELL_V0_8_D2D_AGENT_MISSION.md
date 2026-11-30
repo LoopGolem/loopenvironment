@@ -75,12 +75,13 @@ a changed scope, digest, request, or attempt never inherits the decision.
 
 The trusted broker checks the accepted objective, enrolled issuer and
 executor, current delegation, explicit resource, payload digest and TTL.
-For the reference “create a document containing” directive, the broker
-also matches the proposed content against the exact owner-authored text
-before issuing grants. Other supported formulations use the exact
-authorized effect as the verifiable criterion for the reference verdict.
-It issues the existing exact workspace grants under the same identity
-mutex as Registry, grant generation checks, and the publication fence.
+This profile supports only the literal `Create a document containing: <text>`
+directive. The broker matches the proposal against the exact owner-authored
+text before issuing grants. An unrelated objective returns
+`unsupported_objective`, and a directive without content returns
+`clarification_required`. The broker issues the existing exact workspace
+grants under the same identity mutex as Registry, grant generation checks,
+and the publication fence.
 The grant issuer is distinct from the executor. The executor has no
 issuance endpoint or issuer credential. Revocation through the trusted
 profile invalidates outstanding mutation grants at the existing fence.
@@ -98,13 +99,23 @@ With `supervision='supervised'`, only a separately configured supervisor
 can advance. A configured supervisor retains independent step, pause,
 continue and cancel rights.
 
-The server projection derives `completed` from dispatch, independent
-observation and a durable confirmation of that same effect. The executor
-and planner can report unsupported objectives or a clarification before
-admission. Other outcomes include denied, paused, cancelled, expired,
-failed, uncertain and operator review required. Lost replies can be
-investigated through separately authorized status and audit. The reference
-client sends a single advance and leaves uncertain work for review.
+The server projects `completed` when the ledger shows dispatch, independent
+observation and durable confirmation, and the verified digest matches the
+literal directive in the accepted objective. A historical confirmed effect
+without that match remains confirmed and returns `operator_review_required`
+as its task outcome.
+
+While the ledger shows paused supervision, `task.status` checks the current
+delegation, objective binding, pinned grants, deadlines and availability of
+a valid advance grant. Its outcome is `authorization_denied` for revoked or
+missing authority and `expired` for expired authority. The projection leaves
+the recorded supervision, revision and effect intact. A valid read grant is
+still required. Confirmed effects and matching completed outcomes remain
+readable under that grant after mutation authority ends.
+
+Other outcomes include cancelled, failed, and uncertain. Lost replies can
+be investigated through separately authorized status and audit. The
+reference client sends a single advance and leaves uncertain work for review.
 
 ## Planner interface and live configuration
 

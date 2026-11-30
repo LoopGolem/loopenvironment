@@ -261,7 +261,8 @@ class WorkspaceEffects:
         return actor, attempt
 
     def _observe(self, connection, permission, attempt_id, after, *, task=False):
-        with self.access.identity_snapshot() as (bound, _), self.registry.workspace_transaction(write=False) as tx:
+        with self.access.identity_snapshot() as (bound, enrolled), \
+                self.registry.workspace_transaction(write=False) as tx:
             actor, attempt = self._lookup(tx, bound, connection, attempt_id)
             self._grant(tx, actor, permission, attempt.scope)
             event = tx.latest(attempt)
@@ -271,7 +272,16 @@ class WorkspaceEffects:
                 admission = tx.history(attempt, 0)[0]
                 if not admission.reason or not admission.reason.startswith(POLICY_PREFIX):
                     fail('denied')
-                view = project(attempt, event, admission, *tx.effect_evidence(attempt))
+                _, objective = tx.objective_details(attempt.scope.objective_id)
+                authority_failure = None
+                if event.supervision == 'paused':
+                    advance_deadline = max((
+                        grant.deadline for (principal, action, scope), grant in self._grants.items()
+                        if scope == attempt.scope and action in ADVANCE and enrolled(principal)
+                    ), default=None)
+                    authority_failure = self._authority_failure(tx, attempt, admission, enrolled, advance_deadline)
+                view = project(attempt, event, admission, *tx.effect_evidence(attempt), objective=objective,
+                               authority_failure=authority_failure)
             elif permission == 'audit':
                 events = tx.history(attempt, after)
                 view.update(scope=asdict(attempt.scope), operation_id=attempt.operation_id,
@@ -327,27 +337,31 @@ class WorkspaceEffects:
 
     def _blocked(self, tx, attempt, driver, connection, bound, enrolled):
         """Decide eligibility anew. The final wall-clock sample follows the resource checks."""
+        advance = self._grants.get((driver.actor, driver.action, attempt.scope))
+        if bound(connection) != driver.actor or not connection.alive() or advance != driver.grant:
+            return 'revoked'
+        admission = tx.history(attempt, 0)[0]
+        return self._authority_failure(tx, attempt, admission, enrolled, advance.deadline)
+
+    def _authority_failure(self, tx, attempt, admission, enrolled, advance_deadline):
         auth = self._grants.get((attempt.authorizer, 'authorize', attempt.scope))
         perform = self._grants.get((attempt.performer, 'perform', attempt.scope))
-        advance = self._grants.get((driver.actor, driver.action, attempt.scope))
         target = tx.target(attempt.scope.objective_id)
-        if (bound(connection) != driver.actor or not connection.alive()
-                or not enrolled(attempt.authorizer) or not enrolled(attempt.performer)
+        if (advance_deadline is None or not enrolled(attempt.authorizer) or not enrolled(attempt.performer)
                 or auth is None or auth.generation != attempt.authorizer_generation
-                or perform is None or perform.generation != attempt.performer_generation or advance != driver.grant):
+                or perform is None or perform.generation != attempt.performer_generation):
             return 'revoked'
         if (target is None or (target.executor_id, target.principal, target.executor_state, target.executor_revision,
                                target.objective_state, target.objective_revision)
                 != (attempt.scope.executor_id, attempt.performer, 'available', attempt.executor_revision,
                     'accepted', attempt.scope.accepted_revision)):
             return 'revoked'
-        admission = tx.history(attempt, 0)[0]
         if admission.reason and admission.reason.startswith(POLICY_PREFIX):
             if (self.tasks is None or not self.tasks.active
                     or self.tasks.delegation.provenance != admission.reason
                     or not enrolled(self.tasks.delegation.objective_issuer)):
                 return 'revoked'
-        if tx.sample() >= min(auth.deadline, perform.deadline, advance.deadline, attempt.deadline, target.deadline):
+        if tx.sample() >= min(auth.deadline, perform.deadline, advance_deadline, attempt.deadline, target.deadline):
             return 'expired'
         return None
 
