@@ -50,18 +50,25 @@ class ChatPlanner:
     endpoint: str
     model: str
     api_key: str = field(default='', repr=False)
+    response_tokens: int = 1024
+    response_bytes: int = MAX_RESPONSE
+    decision_seconds: int = MAX_MODEL_SECONDS
 
     def __post_init__(self):
         _endpoint(self.endpoint)
+        if (type(self.response_tokens) is not int or not 128 <= self.response_tokens <= 4096
+                or type(self.response_bytes) is not int or not 4096 <= self.response_bytes <= 65536
+                or type(self.decision_seconds) is not int or not 1 <= self.decision_seconds <= 90):
+            raise ValueError('invalid_model_budget')
         if (not 1 <= len(self.model) <= 160 or not self.model.isprintable()
                 or len(self.api_key) > 2048 or any(not 33 <= ord(char) <= 126 for char in self.api_key)):
             raise ValueError('invalid_model_configuration')
 
     @classmethod
-    def from_environment(cls):
+    def from_environment(cls, **limits):
         try:
             return cls(os.environ['LOOP_TASK_MODEL_URL'], os.environ['LOOP_TASK_MODEL_NAME'],
-                       os.environ.get('LOOP_TASK_MODEL_API_KEY', ''))
+                       os.environ.get('LOOP_TASK_MODEL_API_KEY', ''), **limits)
         except (KeyError, ValueError):
             raise PlanningStopped('failed', 'model_configuration_required') from None
 
@@ -74,14 +81,15 @@ class ChatPlanner:
         serialized = json.dumps(data)
         if self.api_key and any(self.api_key in value for value in (self.endpoint, self.model, serialized)):
             raise PlanningStopped('failed', 'credential_in_planner_input')
-        request = dict(model=self.model, stream=False, max_tokens=1024, messages=[
+        request = dict(model=self.model, stream=False, max_tokens=self.response_tokens, messages=[
             dict(role='system', content=instructions),
             dict(role='user', content=serialized),
         ])
         # The helper owns the network socket. Its process can be stopped even
         # during DNS, a slow TLS peer or an incomplete response body.
-        worker_input = json.dumps(dict(endpoint=self.endpoint, api_key=self.api_key, request=request)).encode()
-        bounded = PlanningContext(min(context.deadline, monotonic() + MAX_MODEL_SECONDS),
+        worker_input = json.dumps(dict(endpoint=self.endpoint, api_key=self.api_key, request=request,
+                                       response_bytes=self.response_bytes, decision_seconds=self.decision_seconds)).encode()
+        bounded = PlanningContext(min(context.deadline, monotonic() + self.decision_seconds),
                                   context.cancelled)
         try:
             with subprocess.Popen([sys.executable, '-B', '-m', 'tools.workspace_model'], stdin=subprocess.PIPE,
@@ -123,17 +131,17 @@ def _request(config):
     headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
     if config['api_key']:
         headers['Authorization'] = 'Bearer ' + config['api_key']
-    with_connection = connect(endpoint.hostname, endpoint.port, timeout=MAX_MODEL_SECONDS)
+    with_connection = connect(endpoint.hostname, endpoint.port, timeout=config['decision_seconds'])
     try:
         with_connection.request('POST', endpoint.path, json.dumps(config['request']).encode(), headers)
         response = with_connection.getresponse()
         if response.status != 200:
             return {'error': 'model_call_failed'}
-        data = response.read(MAX_RESPONSE + 1)
+        data = response.read(config['response_bytes'] + 1)
     finally:
         with_connection.close()
     try:
-        if len(data) > MAX_RESPONSE:
+        if len(data) > config['response_bytes']:
             raise ValueError
         choice, = decode(data)['choices']
         content = choice['message']['content']
@@ -172,7 +180,7 @@ class RelayPlanner:
 
 if __name__ == '__main__':
     try:
-        config = decode(sys.stdin.buffer.read(MAX_RESPONSE + 1))
+        config = decode(sys.stdin.buffer.read(65_537))
         print(json.dumps(_request(config), ensure_ascii=True))
     except Exception:
         print('{"error":"model_call_failed"}')

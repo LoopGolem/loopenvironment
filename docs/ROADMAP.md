@@ -176,6 +176,16 @@ and an offline Firefox form. LibreOffice requires a verified private
 launch and document identity before scoped editing. Private graphical
 security, D5 and M1.3B retain separate qualification gates.
 
+#### V0.8-D.2G — Real operator activation
+
+The [activation runbook](labs/LOOPSHELL_V0_8_D2G_REAL_AGENT.md) gives a
+confined Codex MCP profile for the Calculator and persisted-report
+mission, with bounded execution and independent evidence. The alternate
+chat-completions runner accepts explicit decision budgets. Real-model
+mission qualification remains **NOT RUN** pending an authorized login
+or endpoint. An authenticated Mission A pass precedes the real offline
+browser and file-manager missions.
+
 ### V0.9 — Observable Actuation
 
 Study and implement configurable actuation modes. The efficient mode uses native and semantic actions. The observable mode uses visually comprehensible graphical input where technically viable and authorized. Observer connections leave the selected mode unchanged. The interaction style conveys no operator identity or authority.

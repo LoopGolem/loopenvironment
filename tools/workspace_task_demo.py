@@ -29,7 +29,7 @@ DEFAULT_OBJECTIVE = 'Create a document containing: LoopEnvironment autonomous ex
 
 @contextmanager
 def fixture(root, objective, *, approval='automatic', supervision='autonomous', delegated=True,
-            delegation_window=180, wall_clock=time, expected_digest=None):
+            delegation_window=180, wall_clock=time, expected_digest=None, objective_ttl=150):
     owner, executor, grant_issuer, observer, supervisor = [token_hex(16) for _ in range(5)]
     environment, executor_id, resource, objective_id = [token_hex(16) for _ in range(4)]
     tokens = {actor: token_urlsafe(32) for actor in (owner, executor, grant_issuer, observer, supervisor)}
@@ -62,7 +62,7 @@ def fixture(root, objective, *, approval='automatic', supervision='autonomous', 
             rpc.call('executor.confirm', request_id=token_hex(16), executor_id=executor_id, expected_revision=1)
         with Client(endpoint, tokens[owner]).connect(REGISTRY, 5) as rpc:
             rpc.call('objective.create', request_id=token_hex(16), objective_id=objective_id,
-                     executor_id=executor_id, text=objective, ttl_seconds=150)
+                     executor_id=executor_id, text=objective, ttl_seconds=objective_ttl)
             rpc.call('objective.offer', request_id=token_hex(16), objective_id=objective_id, expected_revision=1)
         yield endpoint, tokens[executor], Client(endpoint, tokens[observer]), Client(endpoint, tokens[supervisor]), \
             objective_id, delegation, effects

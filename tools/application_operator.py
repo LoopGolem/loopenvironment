@@ -84,16 +84,21 @@ def run_operator(objective, tools, provider: DecisionProvider, context, *, max_s
         raise ValueError('invalid_step_limit')
     history, receipts = [], []
     refreshes = 0
+    decisions = 0
 
     def finish(report):
         return dict(assessment={key: value for key, value in asdict(report).items() if value is not None},
-                    operation_receipts=receipts, steps=len(history), refreshes=refreshes)
+                    operation_receipts=receipts[-48:], receipts_omitted=max(0, len(receipts) - 48),
+                    steps=len(history), decisions=decisions, refreshes=refreshes,
+                    mutations=sum(TOOLS[row['tool']].mutation for row in history),
+                    reads=sum(not TOOLS[row['tool']].mutation for row in history))
 
     try:
         catalogue = tools.catalogue()
         for _ in range(max_steps):
             context.remaining()
             # Copy the JSON before sharing it with replaceable providers.
+            decisions += 1
             decision = provider.decide(objective, json.loads(json.dumps(catalogue)),
                                        tuple(json.loads(json.dumps(history))), context)
             context.remaining()
