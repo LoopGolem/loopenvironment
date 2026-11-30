@@ -1,5 +1,8 @@
 # V0.8-D.2G — Real operator activation
 
+The [D.2G.1 runbook](LOOPSHELL_V0_8_D2G1_REAL_MISSIONS.md) records the later
+authorized runs and current runtime policy. This page records D.2G.
+
 The activation path uses the Codex CLI and the existing LoopBridge MCP
 server. Real model mission qualification is **NOT RUN**. Codex CLI 0.172.0
 loaded the isolated MCP profile on Debian Lab. An offline launch reached

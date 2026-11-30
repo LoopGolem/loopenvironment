@@ -186,6 +186,12 @@ mission qualification remains **NOT RUN** pending an authorized login
 or endpoint. An authenticated Mission A pass precedes the real offline
 browser and file-manager missions.
 
+D.2G.1 records [real Codex missions](labs/LOOPSHELL_V0_8_D2G1_REAL_MISSIONS.md)
+for Calculator and Text Editor, offline Firefox, and Nautilus. The
+disposable runtime supports explicit longer deadlines, separate operation
+budgets, and automatic lease renewal. A shared Registry and desktop
+dispatch fence and longer-duration security qualification remain open.
+
 ### V0.9 — Observable Actuation
 
 Study and implement configurable actuation modes. The efficient mode uses native and semantic actions. The observable mode uses visually comprehensible graphical input where technically viable and authorized. Observer connections leave the selected mode unchanged. The interaction style conveys no operator identity or authority.

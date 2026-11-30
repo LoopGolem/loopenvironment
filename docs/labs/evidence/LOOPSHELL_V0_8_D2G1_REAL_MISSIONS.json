@@ -1,0 +1,435 @@
+[
+  {
+    "mission": "calculator",
+    "classification": "LOCAL FUNCTIONAL GO",
+    "provider": "codex_cli",
+    "cli": "0.172.0",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "runtime": {
+      "seconds": 165,
+      "decision_limit": 80,
+      "elapsed_seconds": 96.839
+    },
+    "boundary_checked": true,
+    "intervention_during_execution": false,
+    "model_turns": 1,
+    "usage": {
+      "input_tokens": 290619,
+      "cached_input_tokens": 250112,
+      "output_tokens": 1134
+    },
+    "tool_counts": {
+      "app_launch": 2,
+      "app_open_document": 1,
+      "apps_list": 1,
+      "element_actions": 1,
+      "element_get_text": 1,
+      "element_invoke": 7,
+      "element_set_text": 1,
+      "element_summary": 22,
+      "lease_acquire": 1,
+      "lease_release": 1,
+      "sessions_list": 1,
+      "windows_list": 15,
+      "workspace_list": 1,
+      "workspace_read": 2
+    },
+    "reads": 44,
+    "mutations": 11,
+    "controls": 2,
+    "stale_references": 0,
+    "observation_refreshes": 0,
+    "lease_renewals": 0,
+    "uncertain_mutations": 0,
+    "refused_mutations": [
+      "app_open_document"
+    ],
+    "confirmed_mutations": [
+      {
+        "tool": "app_launch",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 9.497,
+        "operation_id": "6de686013af679c20d52e4332fc40093"
+      },
+      {
+        "tool": "element_invoke",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 1.748,
+        "operation_id": "4eb0e1b3156bbac55f94b2e3cf0ab09c",
+        "action": "click"
+      },
+      {
+        "tool": "element_invoke",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.883,
+        "operation_id": "c9da6d83ba60af5a681eadffbac950fe",
+        "action": "click"
+      },
+      {
+        "tool": "element_invoke",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 2.513,
+        "operation_id": "b7a69e6b9f2ed04d1f96a1cbed731d84",
+        "action": "click"
+      },
+      {
+        "tool": "element_invoke",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 2.023,
+        "operation_id": "0093126c1b59c5d45fa67fc1a9f15598",
+        "action": "click"
+      },
+      {
+        "tool": "element_invoke",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 2.36,
+        "operation_id": "d1fe7bf949f6be0c8b2f6857b3255285",
+        "action": "click"
+      },
+      {
+        "tool": "element_invoke",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 1.299,
+        "operation_id": "adfe1e7036f89c600721f791af18e170",
+        "action": "click"
+      },
+      {
+        "tool": "app_launch",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 8.501,
+        "operation_id": "d05e22779788530dfdeb967758b86c2c"
+      },
+      {
+        "tool": "element_set_text",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.311,
+        "operation_id": "b3f758af6073bc33ea40f7654ce3caa6"
+      },
+      {
+        "tool": "element_invoke",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.548,
+        "operation_id": "4fcf3cc02aa4865f33421269a42aff25",
+        "action": "page.save"
+      }
+    ],
+    "binding": {
+      "objective_id": "dc03f4a712fa4787810c7461d793b3d6",
+      "accepted_revision": 3,
+      "environment_id": "727377b006725b0e",
+      "executor_id": "8070f61eaf0e2761c131d6775dc6214a",
+      "executor_principal": "2653096b86d7d945c13330b854a8e4f7"
+    },
+    "objective_assessment": {
+      "outcome": "completed",
+      "reason": "",
+      "kind": "operator_reported",
+      "principal": "2653096b86d7d945c13330b854a8e4f7"
+    },
+    "independently_verified_effects": [
+      {
+        "subject": "calculator.display",
+        "value": "65",
+        "verifier": "independent_atspi_observer",
+        "observer": "observer",
+        "environment_id": "727377b006725b0e"
+      },
+      {
+        "subject": "report.txt",
+        "sha256": "f623b2db9c5e7d9c426cc77c94e4589644ec3c94f99448487c4889669d0a18dd",
+        "size": 31,
+        "verifier": "independent_workspace_read_and_disk_after_session_stop",
+        "observer": "observer",
+        "environment_id": "727377b006725b0e",
+        "equation_verified": true
+      }
+    ]
+  },
+  {
+    "mission": "browser",
+    "classification": "LOCAL FUNCTIONAL GO",
+    "provider": "codex_cli",
+    "cli": "0.172.0",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "runtime": {
+      "seconds": 165,
+      "decision_limit": 80,
+      "elapsed_seconds": 53.019
+    },
+    "boundary_checked": true,
+    "intervention_during_execution": false,
+    "model_turns": 1,
+    "usage": {
+      "input_tokens": 163115,
+      "cached_input_tokens": 144512,
+      "output_tokens": 732
+    },
+    "tool_counts": {
+      "apps_list": 1,
+      "lease_acquire": 1,
+      "lease_release": 1,
+      "session_features": 1,
+      "sessions_list": 1,
+      "web_activate": 2,
+      "web_discover": 6,
+      "web_open": 1,
+      "web_select": 1,
+      "web_set_text": 1,
+      "windows_list": 7,
+      "workspace_read": 1,
+      "workspace_write": 1
+    },
+    "reads": 17,
+    "mutations": 6,
+    "controls": 2,
+    "stale_references": 0,
+    "observation_refreshes": 0,
+    "lease_renewals": 0,
+    "uncertain_mutations": 0,
+    "refused_mutations": [],
+    "confirmed_mutations": [
+      {
+        "tool": "web_open",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 14.049,
+        "operation_id": "b54105ef5bb9e78c6ef59e9811645f06"
+      },
+      {
+        "tool": "web_activate",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.561,
+        "operation_id": "dc1df48134e3b05618e3c52d5659130b"
+      },
+      {
+        "tool": "web_set_text",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.242,
+        "operation_id": "2cfb9138192edabad1d64179838d0405"
+      },
+      {
+        "tool": "web_select",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.28,
+        "operation_id": "e19ba70ec7a79eb8e300e5e8ca63bccc"
+      },
+      {
+        "tool": "web_activate",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.421,
+        "operation_id": "31e7c87e8fd85115f711a6c8fdea0d5c"
+      },
+      {
+        "tool": "workspace_write",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.009,
+        "operation_id": "99651d2386a90f1deaf0397e419fb053"
+      }
+    ],
+    "binding": {
+      "objective_id": "10ee5114f6cb398f00f52d017d429f92",
+      "accepted_revision": 3,
+      "environment_id": "78461ed0a8de7da6",
+      "executor_id": "a6132ce4144656bed4afb3e00c9f279b",
+      "executor_principal": "d4336620aa2ac78ffdcb09a350198123"
+    },
+    "objective_assessment": {
+      "outcome": "completed",
+      "reason": "",
+      "kind": "operator_reported",
+      "principal": "d4336620aa2ac78ffdcb09a350198123"
+    },
+    "independently_verified_effects": [
+      {
+        "subject": "offline.results",
+        "record_ids": [
+          "R-101",
+          "R-104"
+        ],
+        "verifier": "independent_dom_observer"
+      },
+      {
+        "subject": "harbor-report.txt",
+        "sha256": "ba712be992e610049cf2f59d80120321507bd4dc760ca9f1a98f2ccccc2d25b3",
+        "size": 103,
+        "verifier": "independent_workspace_read_and_disk_after_session_stop"
+      }
+    ]
+  },
+  {
+    "mission": "files",
+    "classification": "LOCAL FUNCTIONAL GO",
+    "provider": "codex_cli",
+    "cli": "0.172.0",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "runtime": {
+      "seconds": 165,
+      "decision_limit": 80,
+      "elapsed_seconds": 54.201
+    },
+    "boundary_checked": true,
+    "intervention_during_execution": false,
+    "model_turns": 1,
+    "usage": {
+      "input_tokens": 208929,
+      "cached_input_tokens": 170752,
+      "output_tokens": 856
+    },
+    "tool_counts": {
+      "app_open_directory": 1,
+      "apps_list": 1,
+      "element_get_selection": 1,
+      "element_select": 1,
+      "element_summary": 11,
+      "lease_acquire": 1,
+      "lease_release": 1,
+      "session_features": 1,
+      "sessions_list": 1,
+      "windows_list": 3,
+      "workspace_list": 1
+    },
+    "reads": 19,
+    "mutations": 2,
+    "controls": 2,
+    "stale_references": 0,
+    "observation_refreshes": 0,
+    "lease_renewals": 0,
+    "uncertain_mutations": 0,
+    "refused_mutations": [],
+    "confirmed_mutations": [
+      {
+        "tool": "app_open_directory",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 9.285,
+        "operation_id": "f76c13d02c49804dd06361263e767d80"
+      },
+      {
+        "tool": "element_select",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 1.025,
+        "operation_id": "e5040d9f50d74bf6db25953c2920898a"
+      }
+    ],
+    "binding": {
+      "objective_id": "95b9507b78216dfca266e180374b17ae",
+      "accepted_revision": 3,
+      "environment_id": "eeee12a0b0162196",
+      "executor_id": "636b56413df77d9ec57e5895a4761b00",
+      "executor_principal": "c8bacda31399c88a26bf397fbac42551"
+    },
+    "objective_assessment": {
+      "outcome": "completed",
+      "reason": "",
+      "kind": "operator_reported",
+      "principal": "c8bacda31399c88a26bf397fbac42551"
+    },
+    "independently_verified_effects": [
+      {
+        "subject": "drafts/report.txt",
+        "selected_index": 0,
+        "verifier": "independent_atspi_selection"
+      }
+    ]
+  },
+  {
+    "mission": "files_extended_runtime",
+    "classification": "LOCAL FUNCTIONAL GO",
+    "provider": "codex_cli",
+    "cli": "0.172.0",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "runtime": {
+      "seconds": 3600,
+      "decision_limit": 60,
+      "delegation_seconds": 600,
+      "operation_seconds": 60,
+      "capability_seconds": {},
+      "model_idle_seconds": 60,
+      "elapsed_seconds": 78.105
+    },
+    "boundary_checked": true,
+    "intervention_during_execution": false,
+    "model_turns": 1,
+    "usage": {
+      "input_tokens": 304420,
+      "cached_input_tokens": 265856,
+      "output_tokens": 1258
+    },
+    "tool_counts": {
+      "app_open_directory": 1,
+      "apps_list": 1,
+      "element_get_selection": 1,
+      "element_select": 1,
+      "element_summary": 19,
+      "lease_acquire": 1,
+      "lease_release": 1,
+      "sessions_list": 1,
+      "windows_list": 3,
+      "workspace_list": 2
+    },
+    "reads": 27,
+    "mutations": 2,
+    "controls": 2,
+    "stale_references": 1,
+    "observation_refreshes": 1,
+    "lease_renewals": 1,
+    "uncertain_mutations": 0,
+    "refused_mutations": [],
+    "confirmed_mutations": [
+      {
+        "tool": "app_open_directory",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 8.183,
+        "operation_id": "d83e30d60e7255ba76f9ba894663a1e6"
+      },
+      {
+        "tool": "element_select",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.65,
+        "operation_id": "aae6038c399da9378f01a5810beb0bcc"
+      }
+    ],
+    "binding": {
+      "objective_id": "8fde8f6e2eca5c557dda5dee89847e7f",
+      "accepted_revision": 3,
+      "environment_id": "49a5195a3b9513b3",
+      "executor_id": "6167a461fcc2d0ec7011754ecb1253e9",
+      "executor_principal": "6e504b1ef35da47dd816b3ee2ef2ba32"
+    },
+    "objective_assessment": {
+      "outcome": "completed",
+      "reason": "",
+      "kind": "operator_reported",
+      "principal": "6e504b1ef35da47dd816b3ee2ef2ba32"
+    },
+    "independently_verified_effects": [
+      {
+        "subject": "drafts/report.txt",
+        "selected_index": 0,
+        "verifier": "independent_atspi_selection"
+      }
+    ]
+  }
+]
