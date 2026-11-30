@@ -26,6 +26,7 @@ ADRs preserve **why** a decision was made, its status, and what remains undecide
 | [0012](0012-trusted-service-identity-boundary.md) | Dedicated private-session Linux service identity | Accepted — design only; not deployed |
 | [0013](0013-loopshell-layout-and-mission-boundaries.md) | LoopShell layout and mediated mission/session interface | Accepted direction; unimplemented |
 | [0014](0014-delegated-task-execution.md) | Bounded delegated task execution | Accepted direction |
+| [0015](0015-opaque-objectives-and-task-assessment.md) | Opaque objectives and task assessment | Accepted experimental direction |
 
 ## ADR workflow
 

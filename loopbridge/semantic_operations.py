@@ -186,13 +186,7 @@ class SemanticOperations:
             child = node[index]
             identity = semantic_signature(child)
             if policy.workspace_selection:
-                child_role, child_name, _ = identity
-                if child_role not in ('icon', 'table cell'):
-                    raise Refused('selection_outside_workspace')
-                try:
-                    self.desktop.workspace.file_path(child_name)
-                except (OSError, ValueError, TypeError):
-                    raise Refused('selection_outside_workspace') from None
+                self.desktop.workspace_selection_path(target, *identity[:2])
             child_flags = state_flags(child)
             if not {'selectable', 'showing', 'sensitive'} <= child_flags:
                 raise Refused('selection_target_unavailable')
@@ -206,6 +200,8 @@ class SemanticOperations:
                 if (index >= current.childCount or current[index] != child
                         or semantic_signature(current[index]) != identity):
                     raise Refused('selection_target_changed')
+                if policy.workspace_selection:
+                    self.desktop.workspace_selection_path(target, *identity[:2])
                 return current, self.selection(policy, current, role, interfaces)
 
             def verify():

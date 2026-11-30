@@ -86,3 +86,103 @@ Record task verdict, read and mutation counts, usefulness of the projection,
 available actions, expected versus observed state, stale-reference handling,
 visual fallback and human intervention per representative task. Fix the
 first reproducible gap for each profile before expanding the catalogue.
+
+## Reproduce the integrated mission
+
+D.2E.1–D.2E.3 exercise the [generic task contract](../design/LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md)
+with a private, offline Sway session. On the Debian Lab with the existing
+Bubblewrap, Sway, D-Bus, AT-SPI, GNOME Calculator and GNOME Text Editor
+packages, run from the repository root:
+
+```sh
+python3 -B -m tools.application_mission_demo
+python3 -B -m unittest discover -s tests -p 'test_application_operator.py'
+python3 -B -m unittest discover -s tests
+```
+
+The owner enrolls an empty synthetic `report.txt`, offers the opaque
+objective through Registry RPC, and grants observation and control over
+the two apps. The editor save verifier requires the existing workspace
+write grant. Only the disposable workspace is enrolled. The operator
+uses its own credentials and a namespace containing the two Bridge
+sockets. It accepts the objective, uses the MCP catalogue and application
+observations to call the existing Bridge operations, and reports an
+assessment. The fixture checks the accepted revision before each mediated
+mutation. LoopBridge checks its own grants, live lease, target and fences
+at dispatch. Registry and desktop dispatch are separate services in this
+fixture. A production integration that needs an atomic Registry revision
+fence at desktop dispatch remains open.
+
+The default provider is a **scripted synthetic regression fixture**. Its
+choices use the app catalogue and freshly observed controls. The
+replaceable operator loop allows one call per decision, a 48-step budget
+and a 120-second deadline in this fixture. It makes stale references
+visible to the provider for a fresh observation, and stops after a
+mutation with uncertain delivery or confirmation. Cancellation is
+checked between decisions and before dispatch. In-flight effects follow
+the existing broker confirmation and reconciliation rules.
+
+An independent desktop observer reads the Calculator display and the
+saved workspace file. The trusted fixture reads the file again after the
+session stops. The accepted revision is 3. Calculator showed **65**.
+The persisted report held the line `27 + 38 = 65` and matched SHA-256
+`96272ad85cb1baf7ed31766711e64293755ea7feeb807c755cc50f876f808a7a`.
+The owner criterion matched. The authenticated executor separately
+reported completion. The evidence includes confirmed mutation receipts
+and the two independent checks. [Recorded mission](evidence/LOOPSHELL_V0_8_D2E3_APPLICATION_MISSION.json)
+
+### Enable a real model
+
+Real-model qualification is **NOT RUN**. The Lab had no configured
+authorized model endpoint. The historical Codex/MCP runner requires an
+explicit auth file and is a separate experiment. To use the iterative
+model path, provision an authorized chat-completions endpoint and a model
+that can return one structured JSON decision per turn. This example uses
+an already running local endpoint:
+
+```sh
+export LOOP_TASK_MODEL_URL=http://127.0.0.1:11434/v1/chat/completions
+export LOOP_TASK_MODEL_NAME='your-installed-model'
+python3 -B -m tools.application_mission_demo --provider model
+```
+
+Set the full `/chat/completions` URL for your endpoint. Use HTTPS for
+non-loopback endpoints. When a bearer key is required, provide
+`LOOP_TASK_MODEL_API_KEY` through your existing secret mechanism. The
+model receives the synthetic objective, scoped tool descriptions and a
+bounded window of recent observations. The operator stays in its
+namespace. The host relay holds the model key and forwards structured
+decisions. The independent checks are the same as in the synthetic run.
+
+## D.2F — Compatibility exercises
+
+```sh
+python3 -B -m tools.application_compat_demo
+```
+
+- **GNOME Text Editor 48.3.** An authorized semantic text replacement and
+  native `page.save` produced the file verified after the session stopped
+  in the integrated mission.
+- **Nautilus 48.3.** The operator opened the enrolled `drafts` directory and
+  selected its single synthetic `report.txt`. A read-only AT-SPI observer
+  reported selected child index 0. The selection policy validates the
+  launched workspace subdirectory, its frame title and the enrolled entry
+  at preparation and dispatch. The proof covers a one-file directory.
+  Host path and sidebar labels stay redacted.
+- **Firefox ESR 153.7.** An authorized operator used the packaged offline
+  form to search for Harbor in North. A separate observer verified result
+  rows `R-101` and `R-104`. An expired field reference was refused after
+  mutation. The fixture used the private network namespace.
+- **LibreOffice Writer and Calc 25.2.3.** Both packages and GTK3 support are
+  installed. Disposable catalogue probes did not establish a correlated
+  window. A Writer direct-binary launch returned an unknown effect and
+  the process exited. The Calc wrapper reported `Failed to open display`
+  and exited. No office editing was run. A verified launch path with stable
+  process, Wayland window and document correlation is the next dependency,
+  followed by readback of a Writer paragraph or Calc cell.
+
+[Recorded compatibility results](evidence/LOOPSHELL_V0_8_D2F_COMPATIBILITY.json)
+
+These are local functional exercises. New cross-UID task and private
+graphical security qualification are **NOT RUN**. D5 remains **PARTIAL**.
+The M1.3B preemption classifications remain in force.

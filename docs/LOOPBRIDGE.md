@@ -159,11 +159,17 @@ cleanup. [Cross-UID qualification](labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.
 
 ## Experimental bounded task execution in V0.8-D.2D
 
-The [task profile](design/LOOPSHELL_V0_8_D2D_AGENT_MISSION.md) evaluates
-a structured proposal against explicit owner delegation and issues the
-existing exact workspace grants. The executor advances paused admission
-through supervised `effect.*` calls. An audit-authorized projection
-correlates dispatch, independent observation, confirmation, and a task
-verdict. Planning runs on the client side. This profile uses the
-same-UID disposable fixture. Its cross-UID task integration remains
-**NOT RUN**.
+The [task profile](design/LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md) authorizes
+a structured proposal with the existing exact workspace grants. The
+Registry text remains opaque to the broker. The task projection retains
+independent publication evidence and records authenticated objective
+assessment separately. Execution starts paused and can advance
+autonomously within the owner delegation. Cross-UID task integration
+remains **NOT RUN**.
+
+MCP advertises `element_summary` to principals with scoped desktop
+observation grants when the session advertises semantic summary support.
+The tool accepts a live window reference, query and page offset. It
+returns bounded, untrusted observations. Existing reads and operations
+still apply their own scope, reference and lease checks. See the
+[application examples](labs/LOOPSHELL_V0_8_D2E_APPLICATIONS.md#reproduce-the-integrated-mission).

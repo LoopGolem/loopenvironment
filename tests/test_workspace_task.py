@@ -13,7 +13,8 @@ from unittest.mock import patch
 from experiments.registry_rpc import VERSION as REGISTRY
 from experiments.workspace_document import CAPABILITY, FINAL, DocumentCreate, Observation, resource_path
 from experiments.workspace_effect_lab import VERSION as WORKSPACE
-from experiments.workspace_tasks import VERSION
+from experiments.workspace_effect_storage import WorkspaceRegistry
+from experiments.workspace_tasks import LEGACY, VERSION
 from loopbridge.protocol import Fault
 from tools.workspace_task import Client, DeterministicPlanner, run_task
 from tools.workspace_task_demo import DEFAULT_OBJECTIVE, fixture
@@ -31,9 +32,16 @@ class WorkspaceTask(unittest.TestCase):
 
     def test_autonomous_completion_requires_independently_verified_effect(self):
         now = int(time())
-        with self.profile(wall_clock=lambda: now) as (executor, observer, _, objective_id, policy, effects, path):
+        digest = sha256(DEFAULT_OBJECTIVE.partition(': ')[2].encode()).hexdigest()
+        with self.profile(wall_clock=lambda: now, expected_digest=digest) as (
+                executor, observer, _, objective_id, policy, effects, path):
             result = run_task(executor, objective_id, DeterministicPlanner())
             self.assertEqual(result['outcome'], 'completed')
+            contract = result['contract']
+            self.assertEqual(contract['criteria'][0]['status'], 'satisfied')
+            self.assertEqual(contract['criteria'][0]['principal'], policy.objective_issuer)
+            self.assertEqual(contract['objective_assessment']['kind'], 'operator_reported')
+            self.assertEqual(contract['objective_assessment']['principal'], policy.executor_principal)
             self.assertEqual(result['authorization']['issuer'], policy.grant_issuer)
             self.assertEqual(result['authorization']['performer'], policy.executor_principal)
             self.assertEqual(result['digest'], sha256(path.read_bytes()).hexdigest())
@@ -78,7 +86,7 @@ class WorkspaceTask(unittest.TestCase):
                 receipt = rpc.call('task.propose', **proposal)
                 self.assertEqual(receipt, rpc.call('task.propose', **proposal))
                 other = 'Another valid payload'
-                with self.assertRaisesRegex(Fault, '^denied$'):
+                with self.assertRaisesRegex(Fault, '^request_conflict$'):
                     rpc.call('task.propose', **(proposal | dict(content=other, digest=sha256(other.encode()).hexdigest())))
                 with self.assertRaisesRegex(Fault, '^request_conflict$'):
                     rpc.call('task.propose', **(proposal | dict(attempt_id=token_hex(16), request_id=token_hex(16))))
@@ -87,17 +95,50 @@ class WorkspaceTask(unittest.TestCase):
                 self.assertEqual(rpc.call('task.status', attempt_id=receipt['id'])['outcome'], 'paused')
             self.assertFalse(path.exists())
 
-    def test_authenticated_proposal_cannot_substitute_an_unrelated_document_effect(self):
-        with self.profile('Open the calculator and calculate 2 + 3') as (
-                executor, _, _, objective_id, policy, effects, path):
-            proposal = self.proposal(executor, objective_id, policy)
-            with executor.connect(VERSION, 5) as rpc:
-                with self.assertRaisesRegex(Fault, '^unsupported_objective$'):
-                    rpc.call('task.propose', **proposal)
-                with self.assertRaisesRegex(Fault, '^denied$'):
-                    rpc.call('task.status', attempt_id=proposal['attempt_id'])
-            self.assertFalse(effects.tasks.issued)
-            self.assertEqual(list(path.parent.iterdir()), [])
+    def test_opaque_objective_does_not_authorize_or_assess_by_text(self):
+        for expected in (None, '0' * 64):
+            with self.subTest(expected=expected), self.profile(
+                    'Open Calculator and calculate 2 + 3', expected_digest=expected) as (
+                    executor, observer, _, objective_id, policy, effects, path):
+                proposal = self.proposal(executor, objective_id, policy)
+                attempt = {'attempt_id': proposal['attempt_id']}
+                report = {key: proposal[key] for key in
+                          ('objective_id', 'accepted_revision', 'executor_id', 'environment_id', 'attempt_id')}
+                with executor.connect(VERSION, 5) as rpc:
+                    receipt = rpc.call('task.propose', **proposal)
+                    rpc.call('effect.continue', **attempt, expected_revision=receipt['revision'],
+                             request_id=token_hex(16))
+                    view = rpc.call('task.status', **attempt)
+                    self.assertEqual(view['outcome'], 'awaiting_assessment')
+                    self.assertEqual(view['effect']['state'], 'confirmed')
+                    self.assertIsNone(view['contract']['objective_assessment'])
+                    for claim in ({'outcome': 'verified'}, {'outcome': 'completed', 'verification': True},
+                                  {'outcome': 'completed', 'proposed_digest': {'script': 'anything'}}):
+                        with self.assertRaisesRegex(Fault, '^invalid_assessment$'):
+                            rpc.call('task.report', **report, assessment=claim)
+                    assessment = dict(outcome='completed', proposed_digest=proposal['digest'])
+                    with self.assertRaisesRegex(Fault, '^denied$'):
+                        rpc.call('task.report', **(report | {'accepted_revision': 2}), assessment=assessment)
+                    with observer.connect(VERSION, 5) as other:
+                        with self.assertRaisesRegex(Fault, '^denied$'):
+                            other.call('task.report', **report, assessment=assessment)
+                    recorded = rpc.call('task.report', **report, assessment=assessment)
+                    self.assertEqual(rpc.call('task.report', **report, assessment=assessment), recorded)
+                    with self.assertRaisesRegex(Fault, '^request_conflict$'):
+                        rpc.call('task.report', **report, assessment={'outcome': 'failed'})
+                    view = rpc.call('task.status', **attempt)
+                    self.assertEqual(view['outcome'], 'operator_review_required' if expected else 'completed')
+                    self.assertEqual(view['contract']['objective_assessment']['kind'], 'operator_reported')
+                    criteria = view['contract']['criteria']
+                    self.assertEqual(criteria[-1]['status'], 'satisfied')
+                    self.assertEqual(criteria[-1]['origin'], 'operator_proposed')
+                    self.assertEqual(criteria[-1]['principal'], policy.executor_principal)
+                    if expected:
+                        self.assertEqual((criteria[0]['origin'], criteria[0]['status']), ('owner', 'not_satisfied'))
+                    effects.revoke_task_delegation()
+                    with self.assertRaisesRegex(Fault, '^denied$'):
+                        rpc.call('task.report', **report, assessment=assessment)
+                self.assertEqual(path.read_text(), proposal['content'])
 
     def test_historical_unrelated_effect_remains_confirmed_without_a_completed_task(self):
         with self.profile('Open the calculator and calculate 2 + 3') as (
@@ -105,8 +146,8 @@ class WorkspaceTask(unittest.TestCase):
             proposal = self.proposal(executor, objective_id, policy)
             attempt = {'attempt_id': proposal['attempt_id']}
             with executor.connect(VERSION, 5) as rpc:
-                # Reproduce an admission by the previous policy for the retained ledger.
-                with patch('experiments.workspace_tasks.document_directive', return_value=proposal['content']):
+                # Retain the original ledger shape without a v2 task record.
+                with patch('experiments.workspace_effect_storage.Transaction.create_task'):
                     receipt = rpc.call('task.propose', **proposal)
                 rpc.call('effect.continue', **attempt, expected_revision=receipt['revision'],
                          request_id=token_hex(16))
@@ -114,8 +155,51 @@ class WorkspaceTask(unittest.TestCase):
                 view = rpc.call('task.status', **attempt)
             self.assertEqual(view['outcome'], 'operator_review_required')
             self.assertEqual(view['effect']['state'], 'confirmed')
+            self.assertEqual(view['admission_version'], LEGACY)
+            with observer.connect(LEGACY, 5) as rpc:
+                self.assertEqual(rpc.call('task.status', **attempt)['outcome'], 'operator_review_required')
             self.assertIsNotNone(view['effect']['confirmed_revision'])
             self.assertEqual(path.read_text(), proposal['content'])
+
+    def test_report_refusal_preserves_confirmed_effect(self):
+        with self.profile() as (executor, _, _, oid, _, _, path):
+            with patch('experiments.workspace_effect_lab.WorkspaceEffects._task_report',
+                       side_effect=Fault(-32001, 'denied')):
+                view = run_task(executor, oid, DeterministicPlanner())
+            self.assertEqual(view['outcome'], 'awaiting_assessment')
+            self.assertEqual(view['assessment_submission'], 'authorization_denied')
+            self.assertEqual(view['effect']['state'], 'confirmed')
+            self.assertTrue(path.is_file())
+
+    def test_legacy_database_keeps_effect_schema_and_refuses_v2_admission(self):
+        with patch.object(WorkspaceRegistry, 'schema', WorkspaceRegistry.legacy_schema):
+            with self.profile() as (executor, _, _, oid, policy, _, path):
+                proposal = self.proposal(executor, oid, policy)
+                with executor.connect(VERSION, 5) as rpc:
+                    with self.assertRaisesRegex(Fault, '^task_storage_unavailable$'):
+                        rpc.call('task.propose', **proposal)
+                self.assertFalse(path.exists())
+
+    def test_expired_objective_stops_reporting_with_confirmed_audit_still_readable(self):
+        now = int(time())
+        with self.profile(wall_clock=lambda: now) as (executor, observer, _, oid, policy, _, path):
+            proposal = self.proposal(executor, oid, policy)
+            attempt = {'attempt_id': proposal['attempt_id']}
+            report = {key: proposal[key] for key in
+                      ('objective_id', 'accepted_revision', 'executor_id', 'environment_id', 'attempt_id')}
+            with executor.connect(VERSION, 5) as rpc:
+                receipt = rpc.call('task.propose', **proposal)
+                rpc.call('effect.continue', **attempt, expected_revision=receipt['revision'],
+                         request_id=token_hex(16))
+                now += 151
+                with self.assertRaisesRegex(Fault, '^authorization_expired$'):
+                    rpc.call('task.report', **report, assessment={'outcome': 'completed'})
+            with observer.connect(VERSION, 5) as rpc:
+                view = rpc.call('task.status', **attempt)
+                self.assertEqual(view['outcome'], 'awaiting_assessment')
+                self.assertEqual(view['effect']['state'], 'confirmed')
+                self.assertIsNone(view['contract']['objective_assessment'])
+            self.assertTrue(path.is_file())
 
     def test_missing_revoked_expired_and_manual_policy(self):
         for configuration, verdict in ((dict(delegated=False), 'authorization_denied'),
@@ -189,7 +273,8 @@ class WorkspaceTask(unittest.TestCase):
             with supervisor.connect(WORKSPACE, 5) as rpc:
                 rpc.call('effect.continue', **params)
             with observer.connect(VERSION, 5) as rpc:
-                self.assertEqual(rpc.call('task.status', attempt_id=result['attempt_id'])['outcome'], 'completed')
+                self.assertEqual(rpc.call('task.status', attempt_id=result['attempt_id'])['outcome'],
+                                 'awaiting_assessment')
             self.assertTrue(path.exists())
 
     def test_failed_and_uncertain_effects_cannot_complete_a_task(self):

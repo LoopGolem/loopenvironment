@@ -1,0 +1,106 @@
+# V0.8-D.2D.3 — Generic execution contract
+
+[ADR 0015](../DECISIONS/0015-opaque-objectives-and-task-assessment.md) separates
+objective interpretation, authority, effect verification and assessment.
+The task record is `task-contract/1`. The bounded workspace profile exposes
+it over `workspace-task/2`. The application fixture assembles the same record
+from Registry acceptance, private session grants and independent reads.
+The Registry is the authenticated source of opaque objective text. Audit
+projections carry its identity and accepted revision to avoid redistributing
+objective text through operation grants.
+
+| Record field | Source and meaning |
+| --- | --- |
+| `binding` | Objective ID, accepted revision, environment ID, registered executor ID and authenticated principal |
+| `delegation` | Trusted workspace policy and grant issuer, or the desktop grant IDs and scoped principal |
+| `execution` | The profile's operation or session lifecycle state |
+| `independently_verified_effects` | Retained evidence from the mediation layer or a trusted observer |
+| `criteria` | Optional supported comparisons, labeled with origin and principal and evaluated against independent evidence |
+| `objective_assessment` | An authenticated operator's reported outcome and bounded reason, or null |
+| `evidence` | References to the relevant attempt, objective revision or session |
+
+Assessments support `completed`, `clarification_required`, `failed`,
+`uncertain`, `cancelled` and `limit_reached`. A confirmed operation can
+leave the objective assessment empty. The profile can report uncertainty
+about an operation even when an operator submits a completion claim.
+Independent verification can prove a structured criterion within its evidence
+scope. Judging the rest of the objective remains an operator or orchestrator
+decision.
+
+## Workspace profile
+
+The profile retains one bounded create operation per accepted objective
+revision. The owner provisioner pins the environment, workspace resource,
+registered executor, executor principal, objective issuer, distinct grant
+issuer and deadline. An optional `OwnerCriterion` pins the objective ID,
+accepted revision and expected SHA-256 of that resource's artifact. The
+broker captures the exact criterion at admission. An operator may propose a
+SHA-256 for the same resource through its report. This proposal has
+`operator_proposed` provenance and does not change the owner criterion.
+
+The broker compares both digests against the D.2C ledger only after ordered
+dispatch, independent inode and digest observation, and durable confirmation.
+The historical effect is evidence for the publication that occurred. The
+workspace fence validates current authority at the publication syscall.
+Neither matching nor mismatching criteria participate in operation
+authorization. Existing exact grants, pause, resume, cancel, revocation,
+expiry, and recovery rules apply.
+
+| Method in `workspace-task/2` | Exact parameters or result |
+| --- | --- |
+| `task.catalogue` | `objective_id`, `accepted_revision`, `executor_id`. Returns the delegated environment, capability, resource, approval and supervision. |
+| `task.propose` | Catalogue binding plus `environment_id`, `capability`, `resource_id`, `content`, `digest`, `attempt_id`, `request_id`, `ttl_seconds`. Returns the durable paused admission receipt. |
+| `task.status` | `attempt_id` and a current exact audit grant. Returns the task projection and its contract. |
+| `task.report` | Catalogue binding plus `environment_id`, `attempt_id`, and `assessment`. Assessment accepts `outcome` and optional `reason` and `proposed_digest`. |
+
+Reporting requires the active delegation, accepted revision, authenticated
+executor and exact audit grant, and an attempt outside the open operation
+states. It does not advance an attempt. Exact retries are idempotent while
+reporting authority is current. A different report conflicts. An unrelated
+verification claim or unsupported predicate fails validation. Report storage
+contains only the structured outcome, bounded reason and optional proposed
+digest. Use the existing `effect.*` operations for supervision and audit.
+
+A confirmed v2 effect without an assessment returns `awaiting_assessment`.
+A completed operator report with a mismatching owner criterion returns
+`operator_review_required`, with the original report and negative criterion
+check in the projection. An independently verified owner criterion is
+visible before an operator report. Clarification or failure prior to
+admission is a client outcome because no effect attempt exists yet.
+
+## Transition from workspace-task/1
+
+`workspace-task/1` retains read-only status for legacy admissions with an
+exact audit grant. Its confirmed effects project `operator_review_required`.
+`workspace-task/2` also exposes that retained evidence with an explicit
+`admission_version`. No objective text is reinterpreted to backfill criteria
+or reports. Existing workspace-effect databases remain readable under the
+old validated schema. Fresh databases include the task metadata table.
+Creating v2 tasks in an old database returns `task_storage_unavailable`.
+An in-place migration is deferred. Preserve the old ledger and provision a
+fresh profile for v2 admission. Reopening task status after restart still
+requires trusted reissuance of exact audit grants.
+
+Automatic approval inside owner delegation and autonomous advancement
+remain the defaults. A supervised executor may admit an operation and
+await a separately authorized supervisor. Manual approval stops before
+grant issuance. The current profile has no reviewed-resume RPC.
+
+## Reproduce
+
+From the repository root with Python 3 and unprivileged Bubblewrap:
+
+```sh
+python3 -B -m tools.workspace_task_demo
+python3 -B -m tools.workspace_task_demo --paused
+python3 -B -m tools.workspace_task_demo \
+  --expected-sha256 3b50d56a1a73f70c9c14ff55d82c1128aa0e778a45fea48fa1d9205110cce89e
+python3 -B -m unittest discover -s tests -p 'test_workspace_task.py'
+```
+
+The first run exercises optional criteria. The third enrolls an owner
+digest independently of the unchanged default objective text. The
+deterministic client makes its own assessment for the reference phrase.
+The single-proposal chat planner demonstrates planning only and leaves a
+confirmed effect awaiting assessment. For the iterative decision-provider
+path and real application readback, see the [application runbook](../labs/LOOPSHELL_V0_8_D2E_APPLICATIONS.md#reproduce-the-integrated-mission).

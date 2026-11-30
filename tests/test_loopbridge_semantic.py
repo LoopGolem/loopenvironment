@@ -56,15 +56,19 @@ class Accessible:
 class Adapter:
     def __init__(self, node):
         self.node = node
-        self.workspace = SimpleNamespace(file_path=self.file_path)
+        self.workspace = SimpleNamespace(file_path=self.file_path, directory_path=lambda directory: '/' + directory)
+        self.apps = {'files': SimpleNamespace(directory='drafts')}
+        self.frame = SimpleNamespace(name='drafts')
 
     @staticmethod
     def file_path(name):
-        if name != 'memo.txt':
+        if name != 'drafts/memo.txt':
             raise FileNotFoundError
 
     def resolve(self, app, ref, element):
-        return SimpleNamespace(signature=semantic_signature(self.node)), self.node
+        return SimpleNamespace(signature=semantic_signature(self.node), app=app, frame=self.frame), self.node
+
+    workspace_selection_path = Desktop.workspace_selection_path
 
 
 class CommonSemanticsTests(unittest.TestCase):
@@ -86,7 +90,8 @@ class CommonSemanticsTests(unittest.TestCase):
         file = Accessible('table cell', 'memo.txt', flags=('showing', 'sensitive', 'selectable'))
         outside = Accessible('table cell', 'Personal', flags=('showing', 'sensitive', 'selectable'))
         container.children = [file, outside]
-        semantics = SemanticOperations(Adapter(container))
+        adapter = Adapter(container)
+        semantics = SemanticOperations(adapter)
         params = dict(ref='live', index=0)
         with self.assertRaisesRegex(Refused, 'unsupported_selection'):
             semantics.prepare('element.select', 'editor', params)
@@ -97,6 +102,10 @@ class CommonSemanticsTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, 'selection_target_changed'):
             prepared.send()
         container.children.reverse()
+        adapter.frame.name = 'other'
+        with self.assertRaisesRegex(Refused, 'workspace_directory_changed'):
+            prepared.send()
+        adapter.frame.name = 'drafts'
         prepared.send()
         self.assertEqual(prepared.verify(), dict(indices=[0]))
         self.assertEqual(semantics.read('element.get_selection', 'files', params)['indices'], [0])
