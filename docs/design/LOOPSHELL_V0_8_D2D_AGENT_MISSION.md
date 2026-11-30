@@ -125,4 +125,7 @@ the process environment using your approved secret mechanism. The adapter
 uses the key only on the configured request, skips redirects, and neither
 prints the key nor passes it into the sandbox. LoopBridge has no provider
 dependency. The [Ollama compatibility contract](https://github.com/ollama/ollama/blob/main/docs/api/openai-compatibility.mdx)
-is one endpoint option. Local tests used only a loopback fake provider.
+is one endpoint option. Local validation used a loopback fake provider.
+The HTTP adapter made one request and completed the mediated effect with
+the isolated relay fixture. Focused tests also checked malformed and
+out-of-scope responses, secret redaction, timeout and cancellation.

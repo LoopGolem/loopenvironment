@@ -69,5 +69,3 @@ def validated_plan(candidate, capabilities):
     except Fault:
         raise PlanningStopped('failed', 'invalid_planner_payload') from None
     return dict(capability=operation, resource_id=resource, content=content, digest=digest)
-
-
