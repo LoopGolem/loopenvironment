@@ -98,6 +98,7 @@ def run_task(client, objective_id, planner: Planner, *, timeout=30, cancelled=No
             assessment = (assess(objective['text'], view['contract'])
                           if assess and view['outcome'] == 'awaiting_assessment' else None)
             if assessment is not None:
+                phase = 'reporting'
                 rpc.timeout = context.remaining()
                 rpc.call('task.report', **binding, environment_id=offered['environment_id'],
                          attempt_id=attempt_id, assessment=assessment)
@@ -105,6 +106,8 @@ def run_task(client, objective_id, planner: Planner, *, timeout=30, cancelled=No
                 view = rpc.call('task.status', attempt_id=attempt_id)
             return view
     except PlanningStopped as stopped:
+        if phase == 'reporting':
+            return view | dict(assessment_submission=stopped.reason)
         if phase == 'advancing':
             return result | dict(outcome='uncertain', reason='observation_interrupted')
         if phase == 'admitted':
@@ -117,12 +120,16 @@ def run_task(client, objective_id, planner: Planner, *, timeout=30, cancelled=No
                     'unsupported_objective': 'unsupported_objective',
                     'objective_expired': 'expired', 'commit_unknown': 'uncertain',
                     'request_conflict': 'operator_review_required'}
+        if phase == 'reporting':
+            return view | dict(assessment_submission=outcomes.get(error.message, 'unconfirmed'))
         if phase == 'advancing':
             return result | dict(outcome='uncertain', reason='advance_or_observation_unconfirmed')
         outcome = outcomes.get(error.message, 'failed')
         reason = error.message if error.message in outcomes else 'request_failed'
         return result | dict(outcome=outcome, reason=reason)
     except (AssertionError, EOFError, OSError, KeyboardInterrupt):
+        if phase == 'reporting':
+            return view | dict(assessment_submission='unconfirmed')
         return result | dict(outcome='uncertain' if phase in ('proposal', 'admitted', 'advancing') else 'failed',
                              reason='transport_or_execution_interrupted')
 

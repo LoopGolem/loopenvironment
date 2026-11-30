@@ -13,6 +13,7 @@ from unittest.mock import patch
 from experiments.registry_rpc import VERSION as REGISTRY
 from experiments.workspace_document import CAPABILITY, FINAL, DocumentCreate, Observation, resource_path
 from experiments.workspace_effect_lab import VERSION as WORKSPACE
+from experiments.workspace_effect_storage import WorkspaceRegistry
 from experiments.workspace_tasks import LEGACY, VERSION
 from loopbridge.protocol import Fault
 from tools.workspace_task import Client, DeterministicPlanner, run_task
@@ -159,6 +160,46 @@ class WorkspaceTask(unittest.TestCase):
                 self.assertEqual(rpc.call('task.status', **attempt)['outcome'], 'operator_review_required')
             self.assertIsNotNone(view['effect']['confirmed_revision'])
             self.assertEqual(path.read_text(), proposal['content'])
+
+    def test_report_refusal_preserves_confirmed_effect(self):
+        with self.profile() as (executor, _, _, oid, _, _, path):
+            with patch('experiments.workspace_effect_lab.WorkspaceEffects._task_report',
+                       side_effect=Fault(-32001, 'denied')):
+                view = run_task(executor, oid, DeterministicPlanner())
+            self.assertEqual(view['outcome'], 'awaiting_assessment')
+            self.assertEqual(view['assessment_submission'], 'authorization_denied')
+            self.assertEqual(view['effect']['state'], 'confirmed')
+            self.assertTrue(path.is_file())
+
+    def test_legacy_database_keeps_effect_schema_and_refuses_v2_admission(self):
+        with patch.object(WorkspaceRegistry, 'schema', WorkspaceRegistry.legacy_schema):
+            with self.profile() as (executor, _, _, oid, policy, _, path):
+                proposal = self.proposal(executor, oid, policy)
+                with executor.connect(VERSION, 5) as rpc:
+                    with self.assertRaisesRegex(Fault, '^task_storage_unavailable$'):
+                        rpc.call('task.propose', **proposal)
+                self.assertFalse(path.exists())
+
+    def test_expired_objective_stops_reporting_with_confirmed_audit_still_readable(self):
+        now = int(time())
+        with self.profile(wall_clock=lambda: now) as (executor, observer, _, oid, policy, _, path):
+            proposal = self.proposal(executor, oid, policy)
+            attempt = {'attempt_id': proposal['attempt_id']}
+            report = {key: proposal[key] for key in
+                      ('objective_id', 'accepted_revision', 'executor_id', 'environment_id', 'attempt_id')}
+            with executor.connect(VERSION, 5) as rpc:
+                receipt = rpc.call('task.propose', **proposal)
+                rpc.call('effect.continue', **attempt, expected_revision=receipt['revision'],
+                         request_id=token_hex(16))
+                now += 151
+                with self.assertRaisesRegex(Fault, '^authorization_expired$'):
+                    rpc.call('task.report', **report, assessment={'outcome': 'completed'})
+            with observer.connect(VERSION, 5) as rpc:
+                view = rpc.call('task.status', **attempt)
+                self.assertEqual(view['outcome'], 'awaiting_assessment')
+                self.assertEqual(view['effect']['state'], 'confirmed')
+                self.assertIsNone(view['contract']['objective_assessment'])
+            self.assertTrue(path.is_file())
 
     def test_missing_revoked_expired_and_manual_policy(self):
         for configuration, verdict in ((dict(delegated=False), 'authorization_denied'),
