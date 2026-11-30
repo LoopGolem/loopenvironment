@@ -94,6 +94,7 @@ def run_task(client, objective_id, planner: Planner, *, timeout=30, cancelled=No
     except Fault as error:
         outcomes = {'denied': 'authorization_denied', 'unexpected_service_identity': 'authorization_denied',
                     'operator_review_required': 'operator_review_required', 'authorization_expired': 'expired',
+                    'clarification_required': 'clarification_required',
                     'objective_expired': 'expired', 'commit_unknown': 'uncertain',
                     'request_conflict': 'operator_review_required'}
         if phase == 'advancing':

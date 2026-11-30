@@ -66,19 +66,27 @@ class TaskAuthority:
                 or not enrolled(policy.objective_issuer) or params['executor_id'] != policy.executor_id
                 or target is None or target.principal != actor or target.executor_id != policy.executor_id
                 or target.executor_state != 'available' or target.objective_state != 'accepted'
-                or target.objective_revision != params['accepted_revision']
-                or tx.objective_issuer(params['objective_id']) != policy.objective_issuer):
+                or target.objective_revision != params['accepted_revision']):
+            fail('denied')
+        issuer, objective = tx.objective_details(params['objective_id'])
+        if issuer != policy.objective_issuer:
             fail('denied')
         tx.deadline = min(tx.deadline, policy.expires_at, target.deadline)
         if tx.sample() >= tx.deadline:
             fail('authorization_expired', -32060)
-        return policy
+        return policy, objective
 
     def authorize(self, tx, enrolled, actor, scope, params):
-        policy = self.require(tx, enrolled, actor, params)
+        policy, objective = self.require(tx, enrolled, actor, params)
         if (params['environment_id'] != policy.environment_id or scope.resource_id != policy.resource_id
                 or scope.capability != CAPABILITY or params['digest'] != scope.digest):
             fail('denied')
+        literal = document_directive(objective)
+        if literal is not None:
+            if not literal.strip():
+                fail('clarification_required', -32065)
+            if params['content'] != literal:
+                fail('denied')
         if policy.approval == 'manual':
             fail('operator_review_required', -32064)
         return policy
@@ -117,6 +125,14 @@ def catalogue(policy):
                 supervision=policy.supervision,
                 capabilities=[dict(operation=CAPABILITY, resource_id=policy.resource_id,
                                    max_utf8_bytes=MAX_CONTENT)])
+
+
+def document_directive(objective):
+    """Return the exact bytes-as-text criterion for the reference task form."""
+    prefix, _, content = objective.partition(':')
+    if prefix.strip().casefold() != 'create a document containing':
+        return None
+    return content.removeprefix(' ')
 
 
 def content_digest(content):

@@ -161,9 +161,8 @@ class Transaction:
             (objective_id,)).fetchone()
         return Target(*row) if row else None
 
-    def objective_issuer(self, objective_id):
-        issuer, = self.db.execute('SELECT issuer FROM objectives WHERE id=?', (objective_id,)).fetchone()
-        return issuer
+    def objective_details(self, objective_id):
+        return self.db.execute('SELECT issuer, text FROM objectives WHERE id=?', (objective_id,)).fetchone()
 
     def task_attempt(self, scope, prefix):
         return self._attempt(

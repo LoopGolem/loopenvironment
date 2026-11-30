@@ -54,7 +54,7 @@ class WorkspaceTask(unittest.TestCase):
         with executor.connect(REGISTRY, 5) as rpc:
             rpc.call('objective.respond', request_id=token_hex(16), objective_id=objective_id,
                      expected_revision=2, decision='accept')
-        content = 'Mediated bytes.'
+        content = DEFAULT_OBJECTIVE.partition(': ')[2]
         return dict(objective_id=objective_id, executor_id=policy.executor_id, accepted_revision=3,
                     environment_id=policy.environment_id, resource_id=policy.resource_id, capability=CAPABILITY,
                     content=content, digest=sha256(content.encode()).hexdigest(), attempt_id=token_hex(16),
@@ -74,10 +74,10 @@ class WorkspaceTask(unittest.TestCase):
                 receipt = rpc.call('task.propose', **proposal)
                 self.assertEqual(receipt, rpc.call('task.propose', **proposal))
                 other = 'Another valid payload'
-                for changed in (dict(content=other, digest=sha256(other.encode()).hexdigest()),
-                                dict(attempt_id=token_hex(16), request_id=token_hex(16))):
-                    with self.assertRaisesRegex(Fault, '^request_conflict$'):
-                        rpc.call('task.propose', **(proposal | changed))
+                with self.assertRaisesRegex(Fault, '^denied$'):
+                    rpc.call('task.propose', **(proposal | dict(content=other, digest=sha256(other.encode()).hexdigest())))
+                with self.assertRaisesRegex(Fault, '^request_conflict$'):
+                    rpc.call('task.propose', **(proposal | dict(attempt_id=token_hex(16), request_id=token_hex(16))))
                 with self.assertRaisesRegex(Fault, '^denied$'):
                     rpc.call('effect.authorize', **direct)
                 self.assertEqual(rpc.call('task.status', attempt_id=receipt['id'])['outcome'], 'paused')

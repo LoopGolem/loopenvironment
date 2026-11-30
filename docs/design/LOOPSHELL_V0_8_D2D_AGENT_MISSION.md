@@ -27,6 +27,13 @@ and compares the staged and published inode and the published SHA-256. The
 fixture cleans up its temporary resources after the run. The JSON reports
 the independent check, identifiers, and ledger events.
 
+The local demonstration accepted Registry revision 3 and admitted the
+attempt paused at ledger revision 1. Preparation, dispatch, observation,
+and confirmation appeared at revisions 4, 5, 6, and 7. The independent
+file and ledger comparison matched SHA-256
+`3b50d56a1a73f70c9c14ff55d82c1128aa0e778a45fea48fa1d9205110cce89e`.
+A separate paused run stopped at revision 1 with effect `none`.
+
 Add `--paused` to leave the attempt at paused admission before the disposable
 fixture exits. The reference client supports a configured endpoint and
 prompts for the principal's credential:
@@ -68,6 +75,10 @@ a changed scope, digest, request, or attempt never inherits the decision.
 
 The trusted broker checks the accepted objective, enrolled issuer and
 executor, current delegation, explicit resource, payload digest and TTL.
+For the reference “create a document containing” directive, the broker
+also matches the proposed content against the exact owner-authored text
+before issuing grants. Other supported formulations use the exact
+authorized effect as the verifiable criterion for the reference verdict.
 It issues the existing exact workspace grants under the same identity
 mutex as Registry, grant generation checks, and the publication fence.
 The grant issuer is distinct from the executor. The executor has no

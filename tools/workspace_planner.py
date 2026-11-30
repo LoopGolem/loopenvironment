@@ -7,7 +7,7 @@ from typing import Protocol
 
 from experiments.registry_rpc import OPAQUE_ID, _matches
 from experiments.workspace_document import CAPABILITY
-from experiments.workspace_tasks import content_digest
+from experiments.workspace_tasks import content_digest, document_directive
 from loopbridge.protocol import Fault
 
 
@@ -38,16 +38,16 @@ class Planner(Protocol):
 class DeterministicPlanner:
     def plan(self, objective, capabilities, context):
         context.remaining()
-        prefix, separator, content = objective.partition(':')
-        if prefix.strip().casefold() != 'create a document containing':
+        content = document_directive(objective)
+        if content is None:
             return {'outcome': 'unsupported_objective'}
-        if not separator or not content.strip():
+        if not content.strip():
             return {'outcome': 'clarification_required'}
         document = next((item for item in capabilities if item['operation'] == CAPABILITY), None)
         if document is None:
             return {'outcome': 'unsupported_objective'}
         return dict(operation=CAPABILITY, resource_id=document['resource_id'],
-                    payload={'content': content.removeprefix(' ')})
+                    payload={'content': content})
 
 
 def validated_plan(candidate, capabilities):

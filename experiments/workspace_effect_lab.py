@@ -165,7 +165,8 @@ class WorkspaceEffects:
             validate_binding(params)
             with self.access.identity_snapshot() as (bound, enrolled), \
                     self.registry.workspace_transaction(write=False) as tx:
-                return catalogue(self.tasks.require(tx, enrolled, bound(connection), params))
+                policy, _ = self.tasks.require(tx, enrolled, bound(connection), params)
+                return catalogue(policy)
         fail('method_not_found', -32601)
 
     def _admit(self, connection, params, *, task=False):
