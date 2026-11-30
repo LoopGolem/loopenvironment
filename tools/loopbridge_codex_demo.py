@@ -38,19 +38,50 @@ from loopbridge.https_egress import Forward
 names = ('user','mnt','pid','net','ipc')
 if not all(os.readlink('/proc/self/ns/'+ns) != expected for ns, expected in zip(names,sys.argv[1:6])):
     raise SystemExit(3)
-assert not any(os.path.exists(path) for path in ('/run/user','/private','/bridge/workspace','/dev/input'))
-with socket.socket() as test:
-    test.settimeout(.5)
-    assert test.connect_ex(('1.1.1.1',443)) != 0
+assert not any(os.path.exists(path) for path in (
+    '/run/user', '/private', '/bridge/workspace', '/dev/input', '/tmp/.X11-unix', '/app/.git'))
+if os.path.exists('/mcp.sock'):
+    assert not any(os.path.exists(path) for path in ('/bridge', '/identity'))
+assert {name for _, name in socket.if_nameindex()} == {'lo'}
 print('boundary_checked', file=sys.stderr, flush=True)
-proxy = Forward('/egress.sock', 8181)
-threading.Thread(target=proxy.serve_forever, daemon=True).start()
 import subprocess
 def run():
-    env = dict(os.environ, HTTPS_PROXY='http://127.0.0.1:8181', HTTP_PROXY='http://127.0.0.1:8181')
+    env = dict(os.environ)
+    if os.path.exists('/egress.sock'):
+        options = dict(idle_seconds=60, total_seconds=180) if os.path.exists('/mcp.sock') else {}
+        proxy = Forward('/egress.sock', 8181, **options)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        env.update(HTTPS_PROXY='http://127.0.0.1:8181', HTTP_PROXY='http://127.0.0.1:8181')
+    else:
+        assert not any(os.path.exists(path) for path in ('/bridge', '/operator/.codex/auth.json'))
     return subprocess.run(['/codex',*sys.argv[6:]],env=env,close_fds=True).returncode
 raise SystemExit(run())
 """
+
+
+def confined_codex(folder, mounts, arguments):
+    binary = shutil.which('codex')
+    if binary is None:
+        raise ValueError('codex_cli_unavailable')
+    binary = Path(binary).resolve(strict=True)
+    command = ['/usr/bin/bwrap', '--unshare-all', '--unshare-user', '--disable-userns',
+               '--assert-userns-disabled', '--die-with-parent', '--new-session',
+               '--clearenv', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
+               '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin',
+               '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
+               '--ro-bind', '/etc/ssl/certs', '/etc/ssl/certs', '--ro-bind', str(binary), '/codex',
+               '--ro-bind', str(ROOT / 'loopbridge'), '/app/loopbridge',
+               '--bind', str(folder), '/operator/.codex',
+               '--setenv', 'PATH', '/usr/bin', '--setenv', 'HOME', '/operator',
+               '--setenv', 'LANG', 'C.UTF-8', '--cap-drop', 'ALL', '--chdir', '/app']
+    helper = binary.with_name('codex-code-mode-host')
+    if helper.is_file():
+        command.extend(('--ro-bind', str(helper), '/codex-code-mode-host'))
+    for source, target in mounts:
+        command.extend(('--ro-bind', str(source), target))
+    command.extend(('--', '/usr/bin/python3', '-B', '-c', INSIDE))
+    command.extend(os.readlink('/proc/self/ns/' + ns) for ns in ('user', 'mnt', 'pid', 'net', 'ipc'))
+    return command + list(arguments)
 
 
 def filtered_events(path):
@@ -169,12 +200,10 @@ def filtered_events(path):
 
 def model(root, endpoint, credential, auth, evidence, read_only=False):
     proxy_path = root / 'egress.sock'
-    binary = Path(shutil.which('codex')).resolve(strict=True)
     with Egress(proxy_path, PROVIDER) as egress:
         server = threading.Thread(target=egress.serve_forever, daemon=True)
         server.start()
         try:
-            home = Path.home()
             folder = root / 'codex-profile'
             folder.mkdir(mode=0o700)
             (folder / 'config.toml').write_text(
@@ -188,25 +217,11 @@ def model(root, endpoint, credential, auth, evidence, read_only=False):
                 '"--token-file", "/identity/token"]\nrequired = true\ntool_timeout_sec = 48\n'
                 f'enabled_tools = {json.dumps(["sessions_list"] if read_only else MCP_TOOLS)}\n'
                 '[mcp_servers.loopbridge.tools.sessions_list]\napproval_mode = "approve"\n')
-            command = ['/usr/bin/bwrap', '--unshare-all', '--die-with-parent', '--new-session',
-                       '--clearenv', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
-                       '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin',
-                       '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
-                       '--ro-bind', '/etc/ssl/certs', '/etc/ssl/certs',
-                       '--ro-bind', str(binary), '/codex',
-                       '--ro-bind', str(binary.with_name('codex-code-mode-host')), '/codex-code-mode-host',
-                       '--ro-bind', str(ROOT / 'loopbridge'), '/app/loopbridge',
-                       '--ro-bind', endpoint, '/bridge/control.sock',
-                       '--ro-bind', str(credential), '/identity/token',
-                       '--ro-bind', str(proxy_path), '/egress.sock',
-                       '--bind', str(folder), str(home / '.codex'),
-                       '--ro-bind', str(auth), str(home / '.codex/auth.json'),
-                       '--setenv', 'PATH', '/usr/bin', '--setenv', 'HOME', str(home),
-                       '--setenv', 'LANG', 'C.UTF-8', '--cap-drop', 'ALL', '--chdir', '/app',
-                       '--', '/usr/bin/python3', '-B', '-c', INSIDE]
-            command += [os.readlink('/proc/self/ns/' + ns) for ns in ('user', 'mnt', 'pid', 'net', 'ipc')]
-            command += ['exec', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
-                        '--sandbox', 'read-only', '--json', '-']
+            command = confined_codex(folder, (
+                (endpoint, '/bridge/control.sock'), (credential, '/identity/token'),
+                (proxy_path, '/egress.sock'), (auth, '/operator/.codex/auth.json'),
+            ), ('exec', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
+                '--sandbox', 'read-only', '--json', '-'))
             prompt = ('Use the LoopBridge tools to research fictional records on its packaged local website. '
                       'Find records about Orchard in North, and save a UTF-8 report at orchard-review.txt '
                       'containing their record IDs, names, regions and counts. Read the workspace file back '

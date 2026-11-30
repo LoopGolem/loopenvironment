@@ -19,9 +19,9 @@ REPORT = 'LoopBridge V0.2\nSemantic editing through an authorized client.\n'
 BUFFER = REPORT.removesuffix('\n')
 
 
-def grant(owner, principal, capability, target='*'):
+def grant(owner, principal, capability, target='*', *, ttl=175):
     return owner.call('delegate', **SESSION, principal=principal, capability=capability,
-                      target=target, ttl=175)['grant']
+                      target=target, ttl=ttl)['grant']
 
 
 def writable(client):

@@ -1,0 +1,60 @@
+{
+  "classification": "LOCAL FUNCTIONAL GO",
+  "provider": "synthetic_scripted",
+  "limits": {
+    "seconds": 160,
+    "decision_limit": 72,
+    "elapsed_seconds": 29.201
+  },
+  "intervention_during_execution": false,
+  "model_qualification": "NOT RUN",
+  "operator": {
+    "decisions": 33,
+    "reads": 22,
+    "mutations": 10,
+    "refreshes": 0
+  },
+  "binding": {
+    "objective_id": "87ac9c7b52ba78989784bf1bf6699a53",
+    "accepted_revision": 3,
+    "environment_id": "02fd894d4708cc46",
+    "executor_id": "ac6ebc5429592889d0a60a7522127232",
+    "executor_principal": "c72f079aee5ac13d138d72f190cf8657"
+  },
+  "effects": [
+    {
+      "subject": "calculator.display",
+      "value": "65",
+      "verifier": "independent_atspi_observer",
+      "observer": "observer",
+      "environment_id": "02fd894d4708cc46"
+    },
+    {
+      "subject": "report.txt",
+      "sha256": "96272ad85cb1baf7ed31766711e64293755ea7feeb807c755cc50f876f808a7a",
+      "size": 31,
+      "verifier": "independent_workspace_read_and_disk_after_session_stop",
+      "observer": "observer",
+      "environment_id": "02fd894d4708cc46",
+      "equation_verified": true
+    }
+  ],
+  "operator_assessment": {
+    "outcome": "completed",
+    "reason": "report_read_back",
+    "kind": "operator_reported",
+    "principal": "c72f079aee5ac13d138d72f190cf8657"
+  },
+  "confirmed_operation_ids": [
+    "52a24d2a7023cf98adb8d1b5f587338a",
+    "fe13fac2f713ece0bb900b57a27ff88b",
+    "0d5a91a881fbe2860d2ead1d271f5659",
+    "4cef6b679dd20a3cbb9275725e076949",
+    "b0871e7b534ba46878372a14becaff4f",
+    "95feec7b9ecb639f709a0f15e448105d",
+    "0696afa1b7e4298f5994496b52d77871",
+    "062a3238f0311be4a64c446f7dbca18a",
+    "c86f19e135043fffef6449c5a4e05b9e",
+    "3c37c9800f4877b69d38cb390ded3633"
+  ]
+}
