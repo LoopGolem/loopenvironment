@@ -153,7 +153,7 @@ class DesktopBroker(Broker):
             with session.lock:
                 session.require(principal, 'session.discover', '*')
             info = dict(capture='window_capture_unavailable', input='target_bound_input_unavailable',
-                        teaching='0.3', recovery='automatic_replacement_disabled',
+                        teaching='0.3', semanticSummary=True, recovery='automatic_replacement_disabled',
                         sources=['atspi', 'linux_workspace', 'firefox_dom'])
             if private := private_id():
                 info.update(privateId=private, capture='private_output' if available() else 'disabled',

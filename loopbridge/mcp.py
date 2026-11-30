@@ -32,13 +32,13 @@ class Tool:
         props = {}
         for entry in self.fields.split():
             name, _, kind = entry.partition(':')
-            props[name] = {'type': 'integer' if kind == 'i' else 'string'}
+            props[name] = {'type': {'i': 'integer', 'n': 'number'}.get(kind, 'string')}
         return dict(type='object', properties=props, required=list(props), additionalProperties=False)
 
     def valid(self, args):
         props = self.schema()['properties']
         return (type(args) is dict and set(args) == set(props) and
-                all(type(args[key]) is (int if value['type'] == 'integer' else str)
+                all(type(args[key]) in {'integer': (int,), 'number': (int, float), 'string': (str,)}[value['type']]
                     for key, value in props.items()))
 
 
@@ -80,6 +80,12 @@ TOOLS = {
     'element_tree': Tool('element.tree', 'Read one page of scoped AT-SPI elements.', 'session ref offset:i depth:i'),
     'element_search': Tool('element.search', 'Search the scoped tree by native role, name or action.',
                            'session ref query offset:i'),
+    'element_summary': Tool('element.summary', 'Read a compact page of untrusted semantic observations. '
+                            'Filter by role or name. Use offset zero for the first page.',
+                            'session ref query offset:i'),
+    'element_actions': Tool('element.actions', 'Read native action names on a live element.', 'session ref'),
+    'element_get_value': Tool('element.get_value', 'Read the current accessible value.', 'session ref'),
+    'element_get_selection': Tool('element.get_selection', 'Read selected child indices.', 'session ref'),
     'element_find': Tool('element.find', 'Find a unique AT-SPI target. Empty filters impose no constraint.',
                          'session ref role name interface action'),
     'element_inspect': Tool('element.inspect', 'Inspect a fresh accessible element.', 'session ref'),
@@ -87,8 +93,12 @@ TOOLS = {
     'app_launch': write('app.launch', 'Launch an authorized supervised desktop application.', 'app'),
     'app_open_document': write('app.open_document', 'Open an authorized workspace document in the supervised editor.',
                                'app document'),
+    'app_open_directory': write('app.open_directory', 'Open an enrolled workspace directory in the file manager.',
+                                'app directory'),
     'app_close': write('app.close', 'Stop an application supervised by this service.', 'app'),
     'element_set_text': write('element.set_text', 'Edit a live scoped AT-SPI text element.', 'ref text'),
+    'element_set_value': write('element.set_value', 'Set a value authorized by application policy.', 'ref value:n'),
+    'element_select': write('element.select', 'Select one eligible child using its index.', 'ref index:i'),
     'element_invoke': write('element.invoke', 'Invoke an effect verified by application policy.', 'ref action'),
     'teach_search': Tool('teach.search', 'Find saved notes by meaning. Revision zero selects any current revision.',
                          'session app query revision:i offset:i'),
@@ -117,13 +127,20 @@ SCOPES = {
     'workspace.write': ('workspace.read', 'workspace.write'),
     'element.tree': ('desktop.observe',),
     'element.search': ('desktop.observe',),
+    'element.summary': ('desktop.observe',),
+    'element.actions': ('desktop.observe',),
+    'element.get_value': ('desktop.observe',),
+    'element.get_selection': ('desktop.observe',),
     'element.find': ('desktop.observe',),
     'element.inspect': ('desktop.observe',),
     'element.get_text': ('desktop.observe',),
     'element.set_text': ('desktop.observe', 'desktop.control'),
+    'element.set_value': ('desktop.observe', 'desktop.control'),
+    'element.select': ('desktop.observe', 'desktop.control'),
     'element.invoke': ('desktop.observe', 'desktop.control'),
     'app.launch': ('app.launch',),
     'app.open_document': ('app.launch',),
+    'app.open_directory': ('app.launch',),
     'app.close': ('app.close',),
     'teach.search': ('teach.read',),
     'teach.resolve': ('desktop.observe', 'teach.read'),
@@ -157,6 +174,16 @@ def visible(method, grants, features):
     if method.startswith('web.'):
         return ('app:browser' in targets and (method not in ('web.open_external', 'web.navigate_https', 'web.submit_https')
                 or features.get('externalHttps') is True))
+    if method == 'element.summary':
+        return bool(targets) and features.get('semanticSummary') is True
+    if method == 'element.get_selection':
+        return 'app:files' in targets
+    if method == 'element.select':
+        return 'app:files' in targets and 'workspace' in grants.get('workspace.read', ())
+    if method in ('element.get_value', 'element.set_value'):
+        return 'app:calculator' in targets
+    if method == 'app.open_directory':
+        return 'app:files' in targets and 'workspace' in grants.get('workspace.read', ())
     if method == 'app.open_document':
         return 'app:editor' in targets and 'workspace' in grants.get('workspace.read', ())
     if method == 'app.launch':
@@ -198,13 +225,15 @@ class Server:
         return dict(structuredContent=result, content=[dict(type='text', text=json.dumps(result))],
                     isError=result.get('status') in ('refused', 'unknown', 'unavailable'))
 
-    def list_tools(self):
+    def list_tools(self, *, session=None):
         try:
             sessions = self.bridge.call('discover')['sessions']
         except Fault as error:
             if error.message != 'grant_denied':
                 raise
             sessions = []
+        if session is not None:
+            sessions = [sid for sid in sessions if sid == session]
         scopes = [(self.bridge.call('session.access', session=sid)['scopes'],
                    self.bridge.call('session.features', session=sid)) for sid in sessions]
         return [dict(name=name, description=tool.description, inputSchema=tool.schema(),

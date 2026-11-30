@@ -67,11 +67,16 @@ class ChatPlanner:
 
     def plan(self, objective, capabilities, context):
         context.remaining()
-        if self.api_key and any(self.api_key in value for value in (self.endpoint, self.model, objective)):
+        return self.complete(SYSTEM, dict(objective=objective, capabilities=capabilities), context)
+
+    def complete(self, instructions, data, context):
+        context.remaining()
+        serialized = json.dumps(data)
+        if self.api_key and any(self.api_key in value for value in (self.endpoint, self.model, serialized)):
             raise PlanningStopped('failed', 'credential_in_planner_input')
         request = dict(model=self.model, stream=False, max_tokens=1024, messages=[
-            dict(role='system', content=SYSTEM),
-            dict(role='user', content=json.dumps(dict(objective=objective, capabilities=capabilities))),
+            dict(role='system', content=instructions),
+            dict(role='user', content=serialized),
         ])
         # The helper owns the network socket. Its process can be stopped even
         # during DNS, a slow TLS peer or an incomplete response body.
@@ -105,9 +110,7 @@ class ChatPlanner:
                     reason = 'model_call_failed'
                 raise PlanningStopped('failed', reason)
             candidate = reply['candidate']
-            payload = candidate.get('payload') if type(candidate) is dict else None
-            content = payload.get('content') if type(payload) is dict else None
-            if self.api_key and type(content) is str and self.api_key in content:
+            if self.api_key and self.api_key in json.dumps(candidate):
                 raise PlanningStopped('failed', 'credential_in_planner_output')
             return candidate
         except (OSError, ValueError, KeyError, TypeError, RecursionError, UnicodeError):

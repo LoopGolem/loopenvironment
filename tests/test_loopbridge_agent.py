@@ -12,7 +12,7 @@ class Bridge:
     def __init__(self):
         self.calls = []
         self.outcome = None
-        self.scopes = {cap: ['*', 'workspace', 'app:editor', 'app:browser']
+        self.scopes = {cap: ['*', 'workspace', 'app:editor', 'app:browser', 'app:files', 'app:calculator']
                        for group in SCOPES.values() for cap in group}
 
     def call(self, method, **params):
@@ -23,7 +23,7 @@ class Bridge:
             return dict(scopes=self.scopes)
         if method == 'session.features':
             return dict(capture='private_output', input='private_pointer', keyboard='private_keyboard',
-                        externalHttps=True)
+                        externalHttps=True, semanticSummary=True)
         if method == 'snapshot':
             return dict(session=params['session'], phase='idle')
         if isinstance(self.outcome, Exception):
@@ -81,6 +81,22 @@ class MCPTests(unittest.TestCase):
         self.assertTrue({'lease_acquire', 'web_discover', 'session_pointer_click',
                          'workspace_write'}.isdisjoint(names))
         self.assertFalse(self.server.ready)
+
+    def test_summary_discovery_and_arguments(self):
+        self.initialize()
+        self.bridge.scopes = {'app.launch': ['app:editor']}
+        names = {item['name'] for item in self.request('tools/list')['result']['tools']}
+        self.assertNotIn('element_summary', names)
+        self.bridge.scopes['desktop.observe'] = ['app:editor']
+        names = {item['name'] for item in self.request('tools/list')['result']['tools']}
+        self.assertIn('element_summary', names)
+        args = dict(session='desktop', ref='window', query='text', offset=0)
+        reply = self.request('tools/call', name='element_summary', arguments=args)
+        self.assertFalse(reply['result']['isError'])
+        self.assertEqual(self.bridge.calls[-1], ('element.summary', args))
+        for invalid in (dict(args, offset=True), dict(args, query=0)):
+            self.assertEqual(self.request('tools/call', name='element_summary',
+                                          arguments=invalid)['error']['code'], -32602)
 
     def test_forwards_refusal_and_unknown_without_retry_or_reauthorization(self):
         self.initialize()
