@@ -27,7 +27,8 @@ DEFAULT_OBJECTIVE = 'Create a document containing: LoopEnvironment autonomous ex
 
 
 @contextmanager
-def fixture(root, objective, *, approval='automatic', delegated=True, delegation_window=180, wall_clock=time):
+def fixture(root, objective, *, approval='automatic', supervision='autonomous', delegated=True,
+            delegation_window=180, wall_clock=time):
     owner, executor, grant_issuer, observer, supervisor = [token_hex(16) for _ in range(5)]
     environment, executor_id, resource, objective_id = [token_hex(16) for _ in range(4)]
     tokens = {actor: token_urlsafe(32) for actor in (owner, executor, grant_issuer, observer, supervisor)}
@@ -47,8 +48,8 @@ def fixture(root, objective, *, approval='automatic', delegated=True, delegation
     resources = {resource: enroll_workspace(root, resource)}
     database_pin = initialize_workspace_database(root, wall_clock=wall_clock)
     delegation = Delegation(environment, executor_id, executor, owner, grant_issuer, resource,
-                            int(wall_clock()) + delegation_window,
-                            approval=approval, supervisors=(supervisor,), observers=(observer,))
+                            int(wall_clock()) + delegation_window, approval=approval, supervision=supervision,
+                            supervisors=(supervisor,), observers=(observer,))
     del tokens[grant_issuer]  # The broker issues grants internally using the enrolled principal ID.
     with serve_workspace(root, resources=resources, database_pin=database_pin, policy_pin=policy_pin,
                          delegation=delegation if delegated else None, wall_clock=wall_clock) as (endpoint, effects, _):
@@ -65,19 +66,23 @@ def fixture(root, objective, *, approval='automatic', delegated=True, delegation
             objective_id, delegation, effects
 
 
-def isolated_command(endpoint, objective_id, *, paused=False, relay=False):
+def sandbox_rpc(endpoint):
     command = ['/usr/bin/bwrap', '--unshare-all', '--unshare-user', '--disable-userns',
                '--assert-userns-disabled', '--die-with-parent', '--new-session',
                '--clearenv', '--setenv', 'PATH', '/usr/bin', '--cap-drop', 'ALL',
                '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin',
                '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
                '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
-               '--ro-bind', str(endpoint), '/bridge/workspace-effect.sock']
+               '--ro-bind', str(endpoint), '/bridge/' + endpoint.name]
     for package in ('experiments', 'loopbridge', 'tools'):
         command.extend(('--ro-bind', str(ROOT / package), '/app/' + package))
-    command += ['--chdir', '/app', '--', '/usr/bin/python3', '-B', '-m', 'tools.workspace_task',
-                '--socket', '/bridge/workspace-effect.sock', '--credential-stdin',
-                '--timeout', '65' if relay else '30', 'run', objective_id]
+    return command + ['--chdir', '/app', '--', '/usr/bin/python3', '-B']
+
+
+def isolated_command(endpoint, objective_id, *, paused=False, relay=False):
+    command = sandbox_rpc(endpoint) + ['-m', 'tools.workspace_task',
+                                       '--socket', '/bridge/' + endpoint.name, '--credential-stdin',
+                                       '--timeout', '65' if relay else '30', 'run', objective_id]
     if relay:
         command.extend(('--planner', 'relay'))
     if paused:

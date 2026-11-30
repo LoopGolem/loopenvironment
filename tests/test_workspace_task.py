@@ -126,6 +126,21 @@ class WorkspaceTask(unittest.TestCase):
                     self.assertEqual(rpc.call('task.status', **attempt)['outcome'], 'paused' if revoke else 'cancelled')
                 self.assertFalse(path.exists())
 
+    def test_owner_can_require_supervised_progress_independent_of_approval(self):
+        with self.profile(supervision='supervised') as (executor, observer, supervisor, oid, _, _, path):
+            result = run_task(executor, oid, DeterministicPlanner())
+            self.assertEqual(result['authorization']['decision'], 'automatic')
+            self.assertEqual(result['outcome'], 'paused')
+            params = dict(attempt_id=result['attempt_id'], expected_revision=1, request_id=token_hex(16))
+            with executor.connect(WORKSPACE, 5) as rpc, self.assertRaisesRegex(Fault, '^denied$'):
+                rpc.call('effect.continue', **params)
+            self.assertFalse(path.exists())
+            with supervisor.connect(WORKSPACE, 5) as rpc:
+                rpc.call('effect.continue', **params)
+            with observer.connect(VERSION, 5) as rpc:
+                self.assertEqual(rpc.call('task.status', attempt_id=result['attempt_id'])['outcome'], 'completed')
+            self.assertTrue(path.exists())
+
     def test_failed_and_uncertain_effects_cannot_complete_a_task(self):
         cases = [
             (patch.object(DocumentCreate, 'prepare', side_effect=OSError), 'failed', False),

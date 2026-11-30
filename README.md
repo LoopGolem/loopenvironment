@@ -87,6 +87,8 @@ The [roadmap](docs/ROADMAP.md) defines acceptance criteria and stop conditions. 
 
 **V0.8-D.2C — Mediated workspace document creation.** The opt-in LoopBridge profile creates and independently verifies a real document in a disposable enrolled workspace. D.2C.1 records **experimental local GO**. D.2C.2 records **experimental cross-UID GO** for this capability in the disposable workspace profile, based on the operator's actual Debian Lab run and independent review. See the [capability contract](docs/design/LOOPSHELL_V0_8_D2C1_MEDIATED_WORKSPACE.md), [local qualification](docs/labs/LOOPSHELL_V0_8_D2C1_MEDIATED_WORKSPACE.md) and [cross-UID qualification](docs/labs/LOOPSHELL_V0_8_D2C2_CROSS_UID_WORKSPACE.md).
 
+**V0.8-D.2D — Autonomous workspace task.** The opt-in task profile executes a bounded natural-language objective through owner-delegated grants and independently verifies the result. The confined deterministic demo runs with `python3 -B -m tools.workspace_task_demo`. See the [task contract and optional model adapter](docs/design/LOOPSHELL_V0_8_D2D_AGENT_MISSION.md).
+
 **Planned next milestones.** [V0.8–V0.9](docs/ROADMAP.md#loopbridge-release-track) cover [LoopShell V0.8-A–D](docs/design/LOOPSHELL_V0_8.md), the first Session Supervisor and configurable actuation. A separate Linux service-identity hardening track must qualify unrestricted-host isolation before its gate becomes GO. Verified operator handoff remains a distinct future milestone.
 
 ## Documentation

@@ -74,7 +74,7 @@ def run_task(client, objective_id, planner: Planner, *, timeout=30, cancelled=No
             receipt = rpc.call('task.propose', **binding, **plan, environment_id=offered['environment_id'],
                                attempt_id=attempt_id, request_id=request_id, ttl_seconds=60)
             phase = 'admitted'
-            if not paused:
+            if not paused and offered['supervision'] == 'autonomous':
                 rpc.timeout = context.remaining()
                 phase = 'advancing'
                 try:

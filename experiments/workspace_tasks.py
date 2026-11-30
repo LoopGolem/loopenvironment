@@ -23,16 +23,20 @@ class Delegation:
     resource_id: str
     expires_at: float
     approval: str = 'automatic'
+    supervision: str = 'autonomous'
     supervisors: tuple[str, ...] = ()
     observers: tuple[str, ...] = ()
 
     def __post_init__(self):
-        if (not all(_matches(OPAQUE_ID, value) for value in (
-                self.environment_id, self.executor_id, self.executor_principal,
-                self.objective_issuer, self.grant_issuer, self.resource_id,
-                *self.supervisors, *self.observers))
+        if type(self.supervisors) is not tuple or type(self.observers) is not tuple:
+            raise ValueError('invalid_task_delegation')
+        identities = (self.environment_id, self.executor_id, self.executor_principal,
+                      self.objective_issuer, self.grant_issuer, self.resource_id,
+                      *self.supervisors, *self.observers)
+        if (not all(_matches(OPAQUE_ID, value) for value in identities)
                 or self.executor_principal in (self.grant_issuer, self.objective_issuer, *self.supervisors)
-                or not _valid_wall(self.expires_at) or self.approval not in ('automatic', 'manual')):
+                or not _valid_wall(self.expires_at) or self.approval not in ('automatic', 'manual')
+                or self.supervision not in ('autonomous', 'supervised')):
             raise ValueError('invalid_task_delegation')
 
     @property
@@ -82,8 +86,10 @@ class TaskAuthority:
     @staticmethod
     def entries(policy, scope):
         yield policy.grant_issuer, 'authorize', scope
-        for permission in ('perform', 'continue', 'status', 'audit'):
+        for permission in ('perform', 'status', 'audit'):
             yield policy.executor_principal, permission, scope
+        if policy.supervision == 'autonomous':
+            yield policy.executor_principal, 'continue', scope
         for supervisor in policy.supervisors:
             for permission in ('step', 'continue', 'pause', 'cancel', 'status', 'audit'):
                 yield supervisor, permission, scope
@@ -108,6 +114,7 @@ def validate_binding(params):
 
 def catalogue(policy):
     return dict(version=VERSION, environment_id=policy.environment_id, approval=policy.approval,
+                supervision=policy.supervision,
                 capabilities=[dict(operation=CAPABILITY, resource_id=policy.resource_id,
                                    max_utf8_bytes=MAX_CONTENT)])
 
