@@ -2,7 +2,6 @@
 """Execute or observe one bounded task through authenticated LoopBridge RPC."""
 import argparse
 from contextlib import contextmanager
-from dataclasses import dataclass
 from getpass import GetPassWarning, getpass
 import json
 import os
@@ -11,74 +10,13 @@ import socket
 import sys
 from threading import Event
 from time import monotonic
-from typing import Protocol
 import warnings
 
 from experiments.registry_rpc import OPAQUE_ID, VERSION as REGISTRY, _matches
-from experiments.workspace_document import CAPABILITY
-from experiments.workspace_tasks import VERSION, content_digest
+from experiments.workspace_tasks import VERSION
 from loopbridge.protocol import Fault, RPC
 from loopbridge.service_ingress import peer_identity
-
-
-class PlanningStopped(Exception):
-    def __init__(self, outcome, reason):
-        self.outcome, self.reason = outcome, reason
-
-
-@dataclass(frozen=True)
-class PlanningContext:
-    deadline: float
-    cancelled: Event
-
-    def remaining(self):
-        if self.cancelled.is_set():
-            raise PlanningStopped('cancelled', 'cancelled_before_dispatch')
-        budget = self.deadline - monotonic()
-        if budget <= 0:
-            raise PlanningStopped('expired', 'task_deadline')
-        return budget
-
-
-class Planner(Protocol):
-    def plan(self, objective: str, capabilities: tuple[dict, ...], context: PlanningContext) -> dict:
-        """Produce a candidate JSON object. The executor validates it independently."""
-
-
-class DeterministicPlanner:
-    def plan(self, objective, capabilities, context):
-        context.remaining()
-        prefix, separator, content = objective.partition(':')
-        if prefix.strip().casefold() != 'create a document containing':
-            return {'outcome': 'unsupported_objective'}
-        if not separator or not content.strip():
-            return {'outcome': 'clarification_required'}
-        document = next((item for item in capabilities if item['operation'] == CAPABILITY), None)
-        if document is None:
-            return {'outcome': 'unsupported_objective'}
-        return dict(operation=CAPABILITY, resource_id=document['resource_id'],
-                    payload={'content': content.removeprefix(' ')})
-
-
-def validated_plan(candidate, capabilities):
-    if type(candidate) is dict and candidate.keys() == {'outcome'}:
-        outcome = candidate['outcome']
-        if outcome in ('unsupported_objective', 'clarification_required'):
-            raise PlanningStopped(outcome, 'planner_decision')
-    if (type(candidate) is not dict or candidate.keys() != {'operation', 'resource_id', 'payload'}
-            or type(candidate['operation']) is not str or not _matches(OPAQUE_ID, candidate['resource_id'])
-            or type(candidate['payload']) is not dict or candidate['payload'].keys() != {'content'}):
-        raise PlanningStopped('failed', 'invalid_planner_output')
-    operation, resource, content = candidate['operation'], candidate['resource_id'], candidate['payload']['content']
-    if operation != CAPABILITY:
-        raise PlanningStopped('unsupported_objective', 'unknown_operation')
-    if not any((operation, resource) == (item['operation'], item['resource_id']) for item in capabilities):
-        raise PlanningStopped('authorization_denied', 'target_outside_catalogue')
-    try:
-        digest = content_digest(content)
-    except Fault:
-        raise PlanningStopped('failed', 'invalid_planner_payload') from None
-    return dict(capability=operation, resource_id=resource, content=content, digest=digest)
+from tools.workspace_planner import DeterministicPlanner, Planner, PlanningContext, PlanningStopped, validated_plan
 
 
 class Client:
@@ -172,7 +110,15 @@ def execute(args, client):
     if args.command == 'status':
         with client.connect(VERSION, args.timeout) as rpc:
             return rpc.call('task.status', attempt_id=args.identity)
-    return run_task(client, args.identity, DeterministicPlanner(), timeout=args.timeout, paused=args.paused)
+    if args.planner == 'llm':
+        from tools.workspace_model import ChatPlanner
+        planner = ChatPlanner.from_environment()
+    elif args.planner == 'relay':
+        from tools.workspace_model import RelayPlanner
+        planner = RelayPlanner()
+    else:
+        planner = DeterministicPlanner()
+    return run_task(client, args.identity, planner, timeout=args.timeout, paused=args.paused)
 
 
 def main(argv=None):
@@ -185,6 +131,7 @@ def main(argv=None):
     run = commands.add_parser('run')
     run.add_argument('identity', metavar='objective_id')
     run.add_argument('--paused', action='store_true')
+    run.add_argument('--planner', choices=('deterministic', 'llm', 'relay'), default='deterministic')
     commands.add_parser('status').add_argument('identity', metavar='attempt_id')
     args = parser.parse_args(argv)
     if not _matches(OPAQUE_ID, args.identity) or not 1 <= args.timeout <= 120:
@@ -200,9 +147,11 @@ def main(argv=None):
                 warnings.simplefilter('error', GetPassWarning)
                 credential = getpass('Credential: ')
         result = execute(args, Client(args.socket, credential, service))
+    except PlanningStopped as error:
+        result = dict(version=VERSION, outcome=error.outcome, reason=error.reason)
     except (AssertionError, EOFError, Fault, GetPassWarning, OSError, ValueError):
         result = dict(version=VERSION, outcome='failed', reason='client_request_failed')
-    print(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=None if getattr(args, 'planner', None) == 'relay' else 2))
     return int(result['outcome'] not in ('completed', 'paused', 'in_progress'))
 
 

@@ -7,15 +7,19 @@ import json
 import os
 from pathlib import Path
 from secrets import token_hex, token_urlsafe
+import socket
 import subprocess
 from tempfile import TemporaryDirectory
-from time import time
+from threading import Event
+from time import monotonic, time
 
 from experiments.registry_operational import POLICY_FILE, PolicyPin
 from experiments.registry_rpc import VERSION as REGISTRY
 from experiments.workspace_document import FINAL, enroll_workspace, resource_path, stage_name
 from experiments.workspace_effect_lab import VERSION as WORKSPACE, initialize_workspace_database, serve_workspace
-from experiments.workspace_tasks import VERSION, Delegation
+from experiments.workspace_tasks import VERSION, Delegation, catalogue
+from loopbridge.protocol import DeadlineChannel, Fault
+from tools.workspace_planner import PlanningContext, PlanningStopped
 from tools.workspace_task import Client
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,7 +65,7 @@ def fixture(root, objective, *, approval='automatic', delegated=True, delegation
             objective_id, delegation, effects
 
 
-def isolated_command(endpoint, objective_id, *, paused=False):
+def isolated_command(endpoint, objective_id, *, paused=False, relay=False):
     command = ['/usr/bin/bwrap', '--unshare-all', '--unshare-user', '--disable-userns',
                '--assert-userns-disabled', '--die-with-parent', '--new-session',
                '--clearenv', '--setenv', 'PATH', '/usr/bin', '--cap-drop', 'ALL',
@@ -71,20 +75,62 @@ def isolated_command(endpoint, objective_id, *, paused=False):
                '--ro-bind', str(endpoint), '/bridge/workspace-effect.sock']
     for package in ('experiments', 'loopbridge', 'tools'):
         command.extend(('--ro-bind', str(ROOT / package), '/app/' + package))
-    return command + ['--chdir', '/app', '--', '/usr/bin/python3', '-B', '-m', 'tools.workspace_task',
-                      '--socket', '/bridge/workspace-effect.sock', '--credential-stdin',
-                      'run', objective_id] + (['--paused'] if paused else [])
+    command += ['--chdir', '/app', '--', '/usr/bin/python3', '-B', '-m', 'tools.workspace_task',
+                '--socket', '/bridge/workspace-effect.sock', '--credential-stdin',
+                '--timeout', '65' if relay else '30', 'run', objective_id]
+    if relay:
+        command.extend(('--planner', 'relay'))
+    if paused:
+        command.append('--paused')
+    return command
 
 
-def demonstrate(objective, *, paused=False):
+def execute_isolated(command, credential, *, planner=None, objective=None, capabilities=None):
+    if planner is None:
+        process = subprocess.run(command, input=credential + '\n', text=True, capture_output=True,
+                                 timeout=40, env={'PATH': '/usr/bin'})
+        if not process.stdout:
+            return dict(version=VERSION, outcome='failed', reason='isolated_executor_unavailable')
+        return json.loads(process.stdout)
+
+    # The configured model runs outside the executor namespace. Give the
+    # sandbox one private stream and keep the provider key on this side.
+    parent, child = socket.socketpair()
+    with parent, child, subprocess.Popen(command, stdin=child, stdout=child, stderr=subprocess.DEVNULL,
+                                         env={'PATH': '/usr/bin'}) as process:
+        child.close()
+        try:
+            parent.settimeout(5)
+            parent.sendall((credential + '\n').encode())
+            channel = DeadlineChannel(parent)
+            offered = channel.receive(10)
+            if offered == dict(objective=objective, capabilities=capabilities):
+                try:
+                    candidate = planner.plan(objective, tuple(capabilities),
+                                             PlanningContext(monotonic() + 50, Event()))
+                    reply = {'candidate': candidate}
+                except PlanningStopped as error:
+                    reply = dict(outcome=error.outcome, reason=error.reason)
+                parent.settimeout(5)
+                channel.send(reply)
+                offered = channel.receive(15)
+            if offered.get('version') != VERSION:
+                raise ValueError('unexpected_executor_reply')
+            process.wait(timeout=5)
+            return offered
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+
+def demonstrate(objective, *, paused=False, planner=None):
     with TemporaryDirectory(prefix='loop-task-', dir='/tmp') as directory:
         root = Path(directory)
         with fixture(root, objective) as (endpoint, credential, observer, _, objective_id, delegation, _):
-            process = subprocess.run(isolated_command(endpoint, objective_id, paused=paused),
-                                     input=credential + '\n', text=True, capture_output=True, timeout=40)
-            if not process.stdout:
-                return dict(version=VERSION, outcome='failed', reason='isolated_executor_unavailable')
-            result = json.loads(process.stdout)
+            command = isolated_command(endpoint, objective_id, paused=paused, relay=planner is not None)
+            result = execute_isolated(command, credential, planner=planner, objective=objective,
+                                      capabilities=catalogue(delegation)['capabilities'])
             if result['outcome'] != 'completed':
                 return result
             with observer.connect(VERSION, 5) as rpc:
@@ -108,10 +154,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--objective', default=DEFAULT_OBJECTIVE)
     parser.add_argument('--paused', action='store_true')
+    parser.add_argument('--planner', choices=('deterministic', 'llm'), default='deterministic')
     args = parser.parse_args()
     try:
-        result = demonstrate(args.objective, paused=args.paused)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+        planner = None
+        if args.planner == 'llm':
+            from tools.workspace_model import ChatPlanner
+            planner = ChatPlanner.from_environment()
+        result = demonstrate(args.objective, paused=args.paused, planner=planner)
+    except PlanningStopped as error:
+        result = dict(version=VERSION, outcome=error.outcome, reason=error.reason)
+    except (EOFError, Fault, OSError, ValueError, subprocess.TimeoutExpired):
         result = dict(version=VERSION, outcome='failed', reason='fixture_unavailable')
     print(json.dumps(result, indent=2))
     return int(result['outcome'] not in ('completed', 'paused'))
