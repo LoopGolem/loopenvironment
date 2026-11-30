@@ -76,14 +76,17 @@ def connect(host):
     raise OSError('upstream_tcp_failed')
 
 
-def relay(left, right):
+def relay(left, right, *, idle_seconds=10, total_seconds=120):
     peers = {left: right, right: left}
     total = 0
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + total_seconds
     for peer in peers:
         peer.settimeout(5)
     while peers and time.monotonic() < deadline and total < MAX_BYTES:
-        ready, _, _ = select.select(list(peers), [], [], 10)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        ready, _, _ = select.select(list(peers), [], [], min(idle_seconds, remaining))
         if not ready:
             return
         for source in ready:
@@ -140,8 +143,9 @@ class BoundedThreads(ThreadingMixIn):
 
 
 class Egress(BoundedThreads, UnixStreamServer):
-    def __init__(self, path, hosts):
+    def __init__(self, path, hosts, *, idle_seconds=10, total_seconds=120):
         self.hosts = hosts
+        self.idle_seconds, self.total_seconds = idle_seconds, total_seconds
         self.limit = threading.BoundedSemaphore(16)
         self.events = []
         self.lock = threading.Lock()
@@ -183,7 +187,8 @@ class Tunnel(BaseRequestHandler):
             self.server.record(host, 'tcp_connected')
             try:
                 self.request.sendall(b'HTTP/1.1 200 Connection Established\r\n\r\n')
-                relay(self.request, remote)
+                relay(self.request, remote, idle_seconds=self.server.idle_seconds,
+                      total_seconds=self.server.total_seconds)
             except OSError:
                 pass
 
@@ -198,8 +203,9 @@ class Tunnel(BaseRequestHandler):
 class Forward(BoundedThreads, TCPServer):
     allow_reuse_address = True
 
-    def __init__(self, path=BROWSER_PROXY, port=BROWSER_PORT):
+    def __init__(self, path=BROWSER_PROXY, port=BROWSER_PORT, *, idle_seconds=10, total_seconds=120):
         self.path = path
+        self.idle_seconds, self.total_seconds = idle_seconds, total_seconds
         self.limit = threading.BoundedSemaphore(16)
         super().__init__(('127.0.0.1', port), ForwardPeer)
 
@@ -210,6 +216,7 @@ class ForwardPeer(BaseRequestHandler):
             with socket.socket(socket.AF_UNIX) as peer:
                 peer.settimeout(4)
                 peer.connect(self.server.path)
-                relay(self.request, peer)
+                relay(self.request, peer, idle_seconds=self.server.idle_seconds,
+                      total_seconds=self.server.total_seconds)
         except OSError:
             pass
