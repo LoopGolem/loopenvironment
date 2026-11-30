@@ -309,7 +309,7 @@ class Desktop:
                             role=short(role, 24), name=short(name, 40), state=sorted(flags & SUMMARY_STATES),
                             interfaces=sorted(SUMMARY_INTERFACES.intersection(interfaces)),
                             native_actions=sorted(SUMMARY_ACTIONS.intersection(native_actions)),
-                            actions_incomplete=actions_truncated,
+                            actions_incomplete=actions_truncated, children=node.childCount,
                             ref=self.reference(Target(app, target.window, target.frame, path, node, signature)),
                         ))
                     else:
@@ -525,6 +525,21 @@ class Desktop:
             except (OSError, ValueError):
                 raise Refused('workspace_path_or_operation_unavailable') from None
         return self.operations.prepare(method, app, params)
+
+    def workspace_selection_path(self, target, role, name):
+        directory = self.apps[target.app].directory
+        if (directory is None or role not in ('icon', 'table cell')
+                or type(name) is not str or '/' in name):
+            raise Refused('selection_outside_workspace')
+        try:
+            expected = Path(self.workspace.directory_path(directory)).name
+            if target.frame.name != expected:
+                raise Refused('workspace_directory_changed')
+            path = f'{directory}/{name}' if directory else name
+            self.workspace.file_path(path)
+        except (OSError, ValueError):
+            raise Refused('selection_outside_workspace') from None
+        return path
 
     def verify_document(self, app, frame):
         document = self.apps[app].document
