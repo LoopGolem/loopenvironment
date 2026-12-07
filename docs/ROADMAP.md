@@ -181,10 +181,18 @@ security, D5 and M1.3B retain separate qualification gates.
 The [activation runbook](labs/LOOPSHELL_V0_8_D2G_REAL_AGENT.md) gives a
 confined Codex MCP profile for the Calculator and persisted-report
 mission, with bounded execution and independent evidence. The alternate
-chat-completions runner accepts explicit decision budgets. Real-model
-mission qualification remains **NOT RUN** pending an authorized login
-or endpoint. An authenticated Mission A pass precedes the real offline
-browser and file-manager missions.
+chat-completions runner accepts explicit decision budgets. D.2G recorded
+a scripted desktop pass before authorized model access was available.
+
+D.2G.1 records [real Codex missions](labs/LOOPSHELL_V0_8_D2G1_REAL_MISSIONS.md)
+for Calculator and Text Editor, offline Firefox, and Nautilus. The
+disposable runtime supports explicit longer deadlines, separate operation
+budgets, and automatic lease renewal. The runner can accept an
+owner-supplied objective, app scope and artifact criterion. The
+[external client contract](design/LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md#external-client-handoff)
+covers executor-level Registry controls and existing workspace
+supervision. Durable desktop runs, a shared Registry and desktop dispatch
+fence, and longer-duration security qualification remain open.
 
 ### V0.9 — Observable Actuation
 

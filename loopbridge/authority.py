@@ -19,8 +19,8 @@ def fail(message, code=-32001):
     raise Fault(code, message)
 
 
-def duration(value):
-    if type(value) not in (int, float) or not 0 < value <= 180:
+def duration(value, maximum=180):
+    if type(value) not in (int, float) or not 0 < value <= maximum:
         fail('invalid_duration', -32602)
     return value
 
@@ -60,8 +60,10 @@ class Handle:
 
 class Session:
     def __init__(self, sid, clock=time.monotonic, blocked=False, catalog=(), workspace=False,
-                 extra_capabilities=()):
+                 extra_capabilities=(), *, mission_seconds=None):
         self.id, self.clock = sid, clock
+        self.grant_max = mission_seconds + 60 if mission_seconds else 180
+        bootstrap_ttl = self.grant_max + 60 if mission_seconds else 3600
         self.catalog, self.workspace = frozenset(catalog), workspace
         self.capabilities = (DESKTOP_CAPABILITIES if self.catalog else CAPABILITIES) | set(extra_capabilities)
         if not workspace:
@@ -75,7 +77,7 @@ class Session:
         self.grants = {}
         self.history = History(self.epoch, capacity=8)
         for capability in sorted(self.capabilities):
-            self._grant('owner', capability, '*', 'lab_bootstrap', 3600)
+            self._grant('owner', capability, '*', 'lab_bootstrap', bootstrap_ttl)
 
     def event(self, kind):
         self.revision += 1
@@ -106,7 +108,7 @@ class Session:
             fail('grant_denied')
 
     def delegate(self, issuer, principal, capability, target, ttl):
-        duration(ttl)
+        duration(ttl, self.grant_max)
         self.require(issuer, 'identity.admin', target)
         if (principal not in ('delegate', 'observer') or capability not in self.capabilities
                 or capability == 'identity.admin'
@@ -186,4 +188,19 @@ class Session:
                 lease.principal != principal or lease.connection != connection or
                 lease.epoch != epoch or lease.generation != generation or type(generation) is not int):
             fail('stale_lease', -32002)
+        return lease
+
+    def renew(self, principal, connection, lease_id, generation, epoch, ttl):
+        duration(ttl)
+        lease = self.check_lease(principal, connection, lease_id, generation, epoch)
+        if self.pending:
+            fail('operation_pending', -32005)
+        now = self.clock()
+        expires = max((g.expires for g in self.grants.values()
+                       if g.principal == principal and g.capability in MUTATIONS
+                       and not g.revoked and now < g.expires), default=0)
+        if now >= min(lease.expires, expires):
+            self.refresh()
+            fail('stale_lease', -32002)
+        lease.expires = min(now + ttl, expires)
         return lease

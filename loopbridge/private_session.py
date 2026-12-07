@@ -116,7 +116,10 @@ def isolated_python(entry):
 
 
 class Instance:
-    def __init__(self, root, manifest, hosts=(), *, hardened=None):
+    def __init__(self, root, manifest, hosts=(), *, hardened=None, mission_runtime=None):
+        if mission_runtime is not None and hardened is not None:
+            raise ValueError('mission_runtime_requires_disposable_profile')
+        self.mission_runtime = mission_runtime
         self.id = secrets.token_hex(8)
         self.root = root / self.id
         try:
@@ -223,6 +226,9 @@ class Instance:
             self.egress_thread.start()
             command += ['--ro-bind', str(self.root / 'display/https.sock'), UNIX_PROXY]
             env['LOOPBRIDGE_HTTPS_HOSTS'] = json.dumps(sorted(self.hosts))
+        if self.mission_runtime is not None:
+            from dataclasses import asdict
+            env['LOOPBRIDGE_MISSION_RUNTIME'] = json.dumps(asdict(self.mission_runtime))
         for key, value in env.items():
             command.extend(('--setenv', key, value))
         command += ['--', '/usr/bin/dbus-run-session', '--config-file=/app/loopbridge/private_dbus.conf', '--']
@@ -562,11 +568,15 @@ def inside_service(*, hardened=False):
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     presentation = Presentation(private_id())
+    mission_runtime = None
+    if not hardened and (raw := os.environ.get('LOOPBRIDGE_MISSION_RUNTIME')):
+        from .mission_runtime import MissionRuntime
+        mission_runtime = MissionRuntime(**json.loads(raw))
     try:
         with serve(PRIVATE / 'runtime', identities, 'desktop', PRIVATE / 'workspace',
                    watch_adapter=True, presentation=presentation,
                    session_state=PRIVATE / 'state' if hardened else None,
-                   startup_progress=progress) as (endpoint, adapter):
+                   startup_progress=progress, mission_runtime=mission_runtime) as (endpoint, adapter):
             try:
                 if progress is not None:
                     progress(Phase.BROKER_READY)

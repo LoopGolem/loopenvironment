@@ -2,18 +2,20 @@
 """Confined Codex CLI client for the existing LoopBridge MCP application surface."""
 from contextlib import contextmanager
 import json
+from math import ceil
 import os
 from pathlib import Path
 from selectors import DefaultSelector, EVENT_READ
 import socket
 import stat
 import subprocess
-from threading import Thread
+from threading import Event, Lock, Thread
 from time import monotonic
 
 from loopbridge.https_egress import Egress
 from loopbridge.mcp import RpcError, Server, TOOLS
 from loopbridge.protocol import Fault
+from loopbridge.mission_runtime import LEASE_SECONDS
 from loopbridge.task_contract import OperatorReport, REPORT_OUTCOMES
 from tools.application_operator import REFRESH
 from tools.loopbridge_codex_demo import confined_codex
@@ -62,7 +64,7 @@ def check_auth(path):
     return path.absolute()
 
 
-def profile(root, allowed):
+def profile(root, allowed, *, operation_timeout=32):
     folder = root / 'codex-profile'
     folder.mkdir(mode=0o700)
     (folder / 'config.toml').write_text(
@@ -74,7 +76,8 @@ def profile(root, allowed):
         '[agents]\nenabled = false\n'
         '[mcp_servers.loopbridge]\ncommand = "/usr/bin/python3"\ncwd = "/app"\n'
         'args = ["-B", "-c", ' + json.dumps(STDIO) + ']\n'
-        'required = true\ndefault_tools_approval_mode = "approve"\ntool_timeout_sec = 36\n'
+        'required = true\ndefault_tools_approval_mode = "approve"\n'
+        f'tool_timeout_sec = {operation_timeout + 4}\n'
         f'enabled_tools = {json.dumps(sorted(allowed))}\n')
     # The profile is writable only inside the disposable OS namespace.
     (folder / 'outcome.json').write_text(json.dumps(OUTCOME_SCHEMA))
@@ -83,10 +86,16 @@ def profile(root, allowed):
 
 class MissionMCP(Server):
     """Keep Bridge credentials and the application effect gate outside Codex."""
-    def __init__(self, rpc, allowed, context, limit, before_mutation):
+    def __init__(self, rpc, allowed, context, limit, before_mutation, *, operation_timeout=32,
+                 lease_deadline=None):
         super().__init__(self)
         self.rpc, self.allowed, self.context = rpc, allowed, context
         self.limit, self.before_mutation = limit, before_mutation
+        self.operation_timeout = operation_timeout
+        self.lease_deadline = lease_deadline
+        self.lease = None
+        self.renewals = 0
+        self.lock = Lock()
         self.calls = []
         self.uncertain = False
         self.in_flight = False
@@ -95,10 +104,44 @@ class MissionMCP(Server):
 
     def call(self, method, **args):
         try:
-            self.rpc.timeout = min(32, self.context.remaining())
+            self.rpc.timeout = min(self.operation_timeout + 2, self.context.remaining())
         except PlanningStopped:
             raise Fault(-32060, 'operator_deadline') from None
         return self.rpc.call(method, **args)
+
+    def message(self, raw):
+        with self.lock:
+            return super().message(raw)
+
+    def lease_budget(self):
+        return min(LEASE_SECONDS, self.context.remaining(), self.lease_deadline - monotonic())
+
+    def maintain(self):
+        with self.lock:
+            if self.lease is None or self.disconnected or self.uncertain:
+                return
+            now = monotonic()
+            expires = self.lease['expires']
+            if expires <= now:
+                self.lease = None
+                return
+            if expires - now > max(30, self.operation_timeout + 10):
+                return
+            try:
+                budget = self.lease_budget()
+                if budget <= 0 or now + budget <= expires + 1:
+                    return
+                self.before_mutation()
+                lease = self.lease
+                ttl = min(budget, self.lease_budget())
+                if ttl <= 0:
+                    return
+                self.lease = self.call('renew', session='desktop', lease=lease['id'],
+                                       epoch=lease['epoch'], generation=lease['generation'], ttl=ttl)
+                self.renewals += 1
+            except (Fault, PlanningStopped, EOFError, OSError, AssertionError):
+                # The next actual request still goes through the authority checks.
+                self.lease = None
 
     def list_tools(self, *, session=None):
         return [row for row in super().list_tools(session='desktop') if row['name'] in self.allowed]
@@ -122,11 +165,25 @@ class MissionMCP(Server):
                 self.before_mutation()
             except PlanningStopped:
                 raise RpcError(-32002, 'accepted_revision_unavailable') from None
+        if name == 'lease_acquire' and self.lease_deadline is not None:
+            requested = params['arguments']['ttl']
+            if 0 < requested <= LEASE_SECONDS:
+                try:
+                    remaining = self.lease_budget()
+                except PlanningStopped:
+                    raise RpcError(-32002, 'operator_deadline') from None
+                if remaining < 1:
+                    raise RpcError(-32002, 'delegation_expired')
+                params = params | {'arguments': params['arguments'] | {'ttl': min(requested, max(1, int(remaining)))}}
         self.in_flight = tool.mutation and name not in CONTROL
         try:
             reply = super().call_tool(params)
             result = reply['structuredContent']
             status = result.get('status', 'observed')
+            if name == 'lease_acquire' and self.lease_deadline is not None and 'expires' in result:
+                self.lease = result
+            if name == 'lease_release' and status == 'observed':
+                self.lease = None
             if (self.in_flight and status in ('unknown', 'unavailable')) or result.get('session_blocked') is True:
                 self.uncertain = True
         finally:
@@ -138,8 +195,12 @@ class MissionMCP(Server):
         action = params.get('arguments', {}).get('action')
         if name == 'element_invoke' and action in ('click', 'page.save'):
             row['action'] = action
-        if result.get('reason') in REFRESH:
+        reason = result.get('reason')
+        if reason in REFRESH:
             row['stale_reference'] = True
+        if reason in REFRESH | {'application_already_running', 'operation_timeout', 'grant_denied', 'stale_lease',
+                               'lease_required', 'session_blocked', 'bridge_response_missing', 'operator_deadline'}:
+            row['reason'] = reason
         self.calls.append(row)
         return reply
 
@@ -156,7 +217,7 @@ class MissionMCP(Server):
                     mutations=sum(row['kind'] == 'mutation' for row in self.calls),
                     controls=sum(row['kind'] == 'control' for row in self.calls),
                     stale_references=sum(row.get('stale_reference', False) for row in self.calls),
-                    refreshes=refreshes, tool_calls=self.calls)
+                    refreshes=refreshes, lease_renewals=self.renewals, tool_calls=self.calls)
 
 
 @contextmanager
@@ -178,9 +239,19 @@ def ingress(path, server, context):
 
         worker = Thread(target=serve, daemon=True)
         worker.start()
+        stop = Event()
+
+        def keep_lease():
+            while not stop.wait(5):
+                server.maintain()
+
+        keeper = Thread(target=keep_lease, daemon=True)
+        keeper.start()
         try:
             yield
         finally:
+            stop.set()
+            keeper.join(timeout=2)
             # Unblock accept on runs where Codex fails before initializing MCP.
             with socket.socket(socket.AF_UNIX) as wake:
                 wake.settimeout(0.2)
@@ -224,6 +295,8 @@ def collect(command, prompt, context, byte_limit):
             stop = ('operator_cancelled' if isinstance(error, KeyboardInterrupt)
                     or isinstance(error, PlanningStopped) and error.outcome == 'cancelled' else 'operator_deadline')
         finally:
+            if stop:
+                context.cancelled.set()
             if child.poll() is None:
                 child.kill()
                 child.wait()
@@ -264,20 +337,22 @@ def terminal(buffers, code, stop):
     return summary, diagnostics
 
 
-def run(root, auth, model, objective, server, *, output_bytes):
+def run(root, auth, model, objective, server, *, output_bytes, provider_idle=60):
     allowed = server.allowed
-    folder = profile(root, allowed)
+    folder = profile(root, allowed, operation_timeout=server.operation_timeout)
     mcp_path, proxy_path = root / 'mcp.sock', root / 'egress.sock'
     started = monotonic()
+    provider_window = ceil(server.context.remaining())
     with ingress(mcp_path, server, server.context), Egress(
-            proxy_path, CHATGPT_HOSTS, idle_seconds=60, total_seconds=180) as proxy:
+            proxy_path, CHATGPT_HOSTS, idle_seconds=provider_idle, total_seconds=provider_window) as proxy:
         worker = Thread(target=proxy.serve_forever, daemon=True)
         worker.start()
         try:
             command = confined_codex(folder, (
                 (mcp_path, '/mcp.sock'), (proxy_path, '/egress.sock'), (auth, '/operator/.codex/auth.json'),
             ), ('exec', '--strict-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
-                '--model', model, '--json', '--output-schema', '/operator/.codex/outcome.json', '-'))
+                '--model', model, '-c', 'model_reasoning_effort="low"', '--json', '--output-schema', '/operator/.codex/outcome.json', '-'),
+                provider_window=provider_window, provider_idle=provider_idle)
             buffers, code, stop = collect(command, objective + '\n\n' + INSTRUCTIONS,
                                           server.context, output_bytes)
             report, diagnostics = terminal(buffers, code, stop)

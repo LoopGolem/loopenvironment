@@ -8,6 +8,7 @@ from threading import Event
 from time import monotonic
 import tomllib
 import unittest
+from unittest.mock import patch
 
 from loopbridge.mcp import MCP_VERSION, RpcError
 from loopbridge.protocol import Fault
@@ -114,6 +115,36 @@ class CodexOperator(unittest.TestCase):
         self.assertEqual((evidence['stale_references'], evidence['refreshes']), (1, 1))
         self.assertEqual(evidence['tool_calls'][-1]['operation_id'], 'saved')
         self.assertNotIn('arguments', json.dumps(evidence))
+
+    def test_lease_maintenance_checks_revision_and_clamps_deadline(self):
+        rpc, gate = self.setup_gate()
+        gate.context = PlanningContext(500, Event())
+        gate.lease_deadline = 225
+        gate.lease = dict(id='lease', epoch='epoch', generation=3, expires=160)
+        seen = []
+        gate.before_mutation = lambda: seen.append('checked')
+
+        def renew(method, **args):
+            seen.append((method, args))
+            return gate.lease | {'expires': 225}
+
+        with patch('tools.codex_application_operator.monotonic', return_value=150), \
+                patch('tools.workspace_planner.monotonic', return_value=150), \
+                patch.object(rpc, 'call', side_effect=renew):
+            gate.maintain()
+            self.assertEqual(seen[0], 'checked')
+            self.assertEqual(seen[1][0], 'renew')
+            self.assertEqual(seen[1][1]['ttl'], 75)
+            self.assertEqual(gate.evidence()['lease_renewals'], 1)
+            gate.lease = dict(id='lease', epoch='epoch', generation=3, expires=160)
+
+            def revoked():
+                raise PlanningStopped('cancelled', 'accepted_revision_unavailable')
+
+            gate.before_mutation = revoked
+            gate.maintain()
+            self.assertIsNone(gate.lease)
+            self.assertEqual(len(seen), 2)
 
     def test_terminal_parser_keeps_only_structured_assessment_and_usage(self):
         events = [

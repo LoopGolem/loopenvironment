@@ -28,6 +28,7 @@ MAX_RETIRED = 1024
 SCOPES = {
     'registry.executor.register': Permission.REGISTER,
     'registry.executor.confirm': Permission.CONFIRM,
+    'registry.executor.manage': Permission.MANAGE_EXECUTOR,
     'registry.executor.read': Permission.READ_EXECUTOR,
     'registry.objective.author': Permission.AUTHOR_OBJECTIVE,
     'registry.objective.read': Permission.READ_OBJECTIVE,

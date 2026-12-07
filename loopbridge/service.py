@@ -124,7 +124,7 @@ def legacy_listener(endpoint, *, backlog=8):
 
 @contextmanager
 def serve(root, identities, mode, workspace=None, *, watch_adapter=False, presentation=None,
-          ingress_layout=None, ingress_policy=None, session_state=None, startup_progress=None):
+          ingress_layout=None, ingress_policy=None, session_state=None, startup_progress=None, mission_runtime=None):
     if startup_progress is not None:
         startup_progress(Phase.BROKER_STORAGE)
     if (ingress_layout is None) != (ingress_policy is None):
@@ -160,7 +160,7 @@ def serve(root, identities, mode, workspace=None, *, watch_adapter=False, presen
             if os.path.lexists(root / 'socket/control.sock'):
                 raise RuntimeError('legacy_endpoint_present')
             endpoint = ingress_layout.public_socket
-        broker_options = {}
+        broker_options = {} if mission_runtime is None else dict(mission_runtime=mission_runtime)
         if mode == 'desktop':
             from .catalog import CATALOG
             from .desktop_broker import DesktopBroker

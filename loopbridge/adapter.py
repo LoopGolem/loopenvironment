@@ -211,7 +211,7 @@ class Adapter:
             raise Unavailable
         return value
 
-    def call(self, method, argument=None):
+    def call(self, method, argument=None, *, timeout=None):
         if self.faulted:
             raise Unavailable
         try:
@@ -219,7 +219,7 @@ class Adapter:
         except (OSError, EOFError):
             self.faulted = True
             raise Unavailable from None
-        return self.receive({'send': 7, 'confirm': 35}.get(method, 12))
+        return self.receive({'send': 7, 'confirm': 35}.get(method, 12) if timeout is None else timeout)
 
     def close(self):
         if self.process.is_alive() and not self.faulted:

@@ -38,16 +38,22 @@ ERROR_CODES = {
 SCHEMA = {
     'executor.register': {'request_id', 'executor_id', 'bound_principal_id', 'label'},
     'executor.confirm': {'request_id', 'executor_id', 'expected_revision'},
+    'executor.suspend': {'request_id', 'executor_id', 'expected_revision'},
+    'executor.resume': {'request_id', 'executor_id', 'expected_revision'},
+    'executor.revoke': {'request_id', 'executor_id', 'expected_revision'},
     'executor.status': {'executor_id'},
     'objective.create': {'request_id', 'objective_id', 'executor_id', 'text', 'ttl_seconds'},
     'objective.offer': {'request_id', 'objective_id', 'expected_revision'},
     'objective.list_offers': {'executor_id', 'limit'},
     'objective.status': {'objective_id'},
+    'objective.execution': {'objective_id', 'executor_id', 'expected_revision'},
     'objective.respond': {'request_id', 'objective_id', 'expected_revision', 'decision'},
     'objective.withdraw': {'request_id', 'objective_id', 'expected_revision'},
 }
 
 RESPONSES = {'accept': ObjectiveAction.ACCEPT, 'decline': ObjectiveAction.DECLINE}
+EXECUTOR_ACTIONS = {'executor.confirm': ExecutorAction.CONFIRM, 'executor.suspend': ExecutorAction.SUSPEND,
+                    'executor.resume': ExecutorAction.RESUME, 'executor.revoke': ExecutorAction.REVOKE}
 OBJECTIVE_ACTIONS = {'objective.offer': ObjectiveAction.OFFER,
                      'objective.withdraw': ObjectiveAction.WITHDRAW}
 
@@ -167,8 +173,8 @@ class RegistryRPC:
         revision = params.get('expected_revision')
         if method == 'executor.register':
             record = registry.register(request, request_id, executor, params['bound_principal_id'], params['label'])
-        elif method == 'executor.confirm':
-            record = registry.transition_executor(request, request_id, executor, revision, ExecutorAction.CONFIRM)
+        elif method in EXECUTOR_ACTIONS:
+            record = registry.transition_executor(request, request_id, executor, revision, EXECUTOR_ACTIONS[method])
         elif method == 'executor.status':
             record = registry.read_executor(request, executor)
             return dict(**_receipt(record), label=record.label)
@@ -184,6 +190,9 @@ class RegistryRPC:
             if len(record.text.encode('utf-8')) > MAX_TEXT_BYTES:
                 fail('content_limit', -32052)
             return dict(**_offer(record), issuer_id=record.issuer, text=record.text)
+        elif method == 'objective.execution':
+            record = registry.read_execution_binding(request, objective, executor, revision)
+            return dict(**_offer(record), issuer_id=record.issuer)
         else:
             action = (RESPONSES[params['decision']] if method == 'objective.respond'
                       else OBJECTIVE_ACTIONS[method])

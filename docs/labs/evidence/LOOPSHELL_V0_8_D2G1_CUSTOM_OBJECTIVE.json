@@ -1,0 +1,163 @@
+{
+  "classification": "LOCAL FUNCTIONAL GO",
+  "mission": "custom",
+  "provider": "codex_cli",
+  "model": "gpt-6.2-sol",
+  "intervention_during_execution": false,
+  "limits": {
+    "seconds": 165,
+    "decision_limit": 36,
+    "delegation_seconds": 150,
+    "operation_seconds": 60,
+    "capability_seconds": {},
+    "model_idle_seconds": 60,
+    "elapsed_seconds": 146.615
+  },
+  "contract": {
+    "version": "task-contract/1",
+    "binding": {
+      "objective_id": "7f103e89ea478904174fca284681064d",
+      "accepted_revision": 3,
+      "environment_id": "dacbaa0d0ec644ec",
+      "executor_id": "460c6bb548191f0667eaa65fa0c27094",
+      "executor_principal": "45d3af7b40b5c98f3fb1c6d45040baf3"
+    },
+    "delegation": {
+      "issuer": "owner",
+      "principal": "delegate",
+      "grant_ids": [
+        "411f96a95a1c9c96c22b8fe48cb45127",
+        "8acb953bdc96420fa164db34f3ce6b02",
+        "d8cd1e620f07dcc5586e47ea9eb79480",
+        "7a8d3ee3561d697d54abb758b5d14099",
+        "e62cd4e8a21a0b0fd6b15626c12010cf",
+        "191a49a314e93a428adb3994d6eff87e"
+      ],
+      "apps": [
+        "editor"
+      ],
+      "workspace_write": true,
+      "approval": "automatic",
+      "supervision": "autonomous",
+      "grant_seconds": 150
+    },
+    "execution": "stopped",
+    "independently_verified_effects": [
+      {
+        "subject": "notes.txt",
+        "sha256": "931ce898c71bef746ff45a7282057f1b2ccb10165a3688d14a18c7d8911b7ea1",
+        "size": 24,
+        "verifier": "independent_workspace_read_and_disk_after_session_stop"
+      }
+    ],
+    "criteria": [
+      {
+        "kind": "artifact_sha256",
+        "subject": "notes.txt",
+        "expected_sha256": "931ce898c71bef746ff45a7282057f1b2ccb10165a3688d14a18c7d8911b7ea1",
+        "origin": "owner",
+        "principal": "f624de489241e85d7718e0c7601d56a8",
+        "status": "satisfied",
+        "verification": {
+          "subject": "notes.txt",
+          "sha256": "931ce898c71bef746ff45a7282057f1b2ccb10165a3688d14a18c7d8911b7ea1",
+          "size": 24,
+          "verifier": "independent_workspace_read_and_disk_after_session_stop"
+        }
+      }
+    ],
+    "objective_assessment": {
+      "outcome": "completed",
+      "reason": "",
+      "kind": "operator_reported",
+      "principal": "45d3af7b40b5c98f3fb1c6d45040baf3"
+    },
+    "evidence": [
+      {
+        "kind": "desktop_session",
+        "id": "dacbaa0d0ec644ec"
+      },
+      {
+        "kind": "registry_objective",
+        "id": "7f103e89ea478904174fca284681064d",
+        "revision": 3,
+        "accepted_via": "confined_operator_binding"
+      },
+      {
+        "kind": "confirmed_bridge_operations",
+        "ids": [
+          "1e624c36a5ec144ca301e86026e8f309",
+          "5ca1428311888a4a8be6296c172dfecd",
+          "d77fbb984ed1650b4006e8015c9c5075",
+          "8e1dfa331d6d5eca091593c2a31b3bdb",
+          "2a053a7a8299577dd25f93bb87ac77bc"
+        ]
+      }
+    ]
+  },
+  "cli": "0.172.0",
+  "reasoning_effort": "low",
+  "operator": {
+    "reads": 18,
+    "mutations": 5,
+    "controls": 2,
+    "tool_attempts": 25,
+    "stale_references": 0,
+    "lease_renewals": 1,
+    "codex": {
+      "exit_code": 0,
+      "stop": null,
+      "turns": 1,
+      "usage": {
+        "input_tokens": 300107,
+        "cached_input_tokens": 258816,
+        "output_tokens": 987
+      },
+      "boundary_checked": true,
+      "categories": []
+    },
+    "confirmed_mutations": [
+      {
+        "tool": "app_open_document",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 2.718,
+        "operation_id": "1e624c36a5ec144ca301e86026e8f309"
+      },
+      {
+        "tool": "element_set_text",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.101,
+        "operation_id": "5ca1428311888a4a8be6296c172dfecd"
+      },
+      {
+        "tool": "element_invoke",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.178,
+        "operation_id": "d77fbb984ed1650b4006e8015c9c5075",
+        "action": "page.save"
+      },
+      {
+        "tool": "element_set_text",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.12,
+        "operation_id": "8e1dfa331d6d5eca091593c2a31b3bdb"
+      },
+      {
+        "tool": "element_invoke",
+        "kind": "mutation",
+        "state": "confirmed",
+        "seconds": 0.248,
+        "operation_id": "2a053a7a8299577dd25f93bb87ac77bc",
+        "action": "page.save"
+      }
+    ],
+    "provider_egress_outcomes": {
+      "tcp_connected": 45,
+      "host_denied": 3
+    }
+  }
+}

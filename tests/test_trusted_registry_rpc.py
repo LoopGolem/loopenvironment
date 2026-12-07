@@ -155,6 +155,37 @@ class TrustedRegistryRPC(unittest.TestCase):
         return dict(objective_id=key, decision=decision, expected_revision=revision,
                     request_id=identifier(request))
 
+    def test_execution_binding_tracks_deadline_and_scoped_executor_controls(self):
+        grants = GRANTS + ((ADMIN, Permission.MANAGE_EXECUTOR, TARGET),)
+        with self.server(grants=grants) as (endpoint, _):
+            self.bind_executor(endpoint)
+            with (self.client(endpoint, ISSUER) as issuer, self.client(endpoint, EXECUTOR) as executor,
+                  self.client(endpoint, ADMIN) as admin):
+                key = self.make_offer(issuer, ttl=30)
+                params = dict(objective_id=key, executor_id=TARGET, expected_revision=2)
+                self.rpc_error(executor, 'objective.execution', -32043, 'invalid_state', **params)
+                executor.call('objective.respond', **self.answer(key))
+                self.rpc_error(executor, 'objective.execution', -32040, 'stale_revision', **params)
+                params['expected_revision'] = 3
+                self.denied(issuer, 'objective.execution', **params)
+                self.denied(executor, 'objective.execution', **(params | {'executor_id': OTHER_TARGET}))
+                expected = dict(id=key, state='accepted', revision=3, executor_id=TARGET,
+                                issuer_id=ISSUER, expires_unix_ms=(self.wall + 30) * 1000)
+                self.assertEqual(executor.call('objective.execution', **params), expected)
+                command = dict(executor_id=TARGET, request_id=identifier(501), expected_revision=2)
+                self.denied(issuer, 'executor.suspend', **command)
+                receipt = admin.call('executor.suspend', **command)
+                self.assertEqual((receipt['state'], receipt['revision']), ('suspended', 3))
+                self.assertEqual(admin.call('executor.suspend', **command), receipt)
+                self.rpc_error(executor, 'objective.execution', -32042, 'executor_unavailable', **params)
+                admin.call('executor.resume', executor_id=TARGET, request_id=identifier(502), expected_revision=3)
+                self.assertEqual(executor.call('objective.execution', **params), expected)
+                self.wall += 30
+                self.rpc_error(executor, 'objective.execution', -32041, 'objective_expired', **params)
+                admin.call('executor.revoke', executor_id=TARGET, request_id=identifier(503), expected_revision=4)
+                self.rpc_error(executor, 'objective.execution', -32042, 'executor_unavailable', **params)
+                self.assertEqual(issuer.call('objective.status', objective_id=key)['state'], 'accepted')
+
     def test_process_restart_preserves_objectives_receipt_author_and_audit(self):
         with self.process(create=True) as (endpoint, first_pid):
             self.bind_executor(endpoint)
