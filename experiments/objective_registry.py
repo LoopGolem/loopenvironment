@@ -365,6 +365,28 @@ class Registry:
                 raise RegistryError(Error.DENIED)
             return self._expire(record, self._clock())
 
+    def read_execution_binding(self, credential, objective_id, executor_id, revision):
+        """Check whether this recipient can still act on an exact accepted revision."""
+        _validate_ids(objective_id, executor_id)
+        _valid_revision(revision)
+        with self._request(credential) as actor:
+            record = self._objective(objective_id)
+            executor = self._executor(record.executor_id)
+            _authorize(actor, Permission.READ_OBJECTIVE, executor.id)
+            if executor.id != executor_id or actor.principal != executor.principal or not record.offered:
+                raise RegistryError(Error.DENIED)
+            if executor.state is not ExecutorState.AVAILABLE:
+                raise RegistryError(Error.UNAVAILABLE)
+            now = self._clock()
+            record = self._expire(record, now)
+            if now >= record.expires_at:
+                raise RegistryError(Error.EXPIRED)
+            if record.revision != revision:
+                raise RegistryError(Error.STALE_REVISION)
+            if record.state is not ObjectiveState.ACCEPTED:
+                raise RegistryError(Error.INVALID_STATE)
+            return record
+
     def list_offers(self, credential, executor_id):
         _validate_ids(executor_id)
         with self._request(credential) as actor:

@@ -179,7 +179,10 @@ python3 -B -m tools.application_compat_demo
   the process exited. The Calc wrapper reported `Failed to open display`
   and exited. No office editing was run. A verified launch path with stable
   process, Wayland window and document correlation is the next dependency,
-  followed by readback of a Writer paragraph or Calc cell.
+  followed by readback of a Writer paragraph or Calc cell. The later
+  [Writer startup probe](LOOPSHELL_V0_8_D2G1_REAL_MISSIONS.md#libreoffice-writer-startup)
+  correlates a private Writer window with AT-SPI and identifies the
+  required Debian registry mount.
 
 [Recorded compatibility results](evidence/LOOPSHELL_V0_8_D2F_COMPATIBILITY.json)
 

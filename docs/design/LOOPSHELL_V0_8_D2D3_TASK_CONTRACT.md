@@ -86,6 +86,48 @@ remain the defaults. A supervised executor may admit an operation and
 await a separately authorized supervisor. Manual approval stops before
 grant issuance. The current profile has no reviewed-resume RPC.
 
+## External client handoff
+
+LoopBridge provides local authenticated RPC and MCP surfaces. The owner
+enrolls the executor, grants authority and provisions a profile before
+an independent client delegates work. Scheduling and responsibilities
+can stay in an external orchestration client.
+
+| Client need | Available interface |
+| --- | --- |
+| Discover execution capability | In an enrolled desktop, use `discover`, `session.access`, `session.features` and `app.list`, or MCP `tools/list`. In a workspace task, use `task.catalogue` with the accepted binding. |
+| Delegate an objective | The scoped author calls `objective.create` and `objective.offer` in `registry/1`. The bound executor uses `objective.list_offers`, `objective.status` and `objective.respond`. An accepted objective identifies the work. The profile provides separate effect authority. |
+| Observe lifecycle | Authorized clients read `objective.status` and `executor.status` in `registry/1`. For a workspace attempt, use `task.status` with an exact status grant. Desktop sessions expose authorized state and operation receipts separately. |
+| Pause, continue or cancel | The workspace supervisor can call `effect.pause`, `effect.continue` or `effect.cancel` with `attempt_id`, `expected_revision` and a fresh `request_id`. Use `workspace-effect/1` and the exact attempt grants. The control affects prospective workspace publication under its existing fence. |
+| Retrieve the outcome | Workspace `task.status` returns `task-contract/1`. `effect.audit` returns ledger evidence for the authorized attempt. The disposable desktop runner emits a local terminal task contract, with owner-rechecked receipt IDs and any independent artifact evidence. |
+
+The following additive `registry/1` methods use the same bounded
+grammar, authorization and durable receipts as the existing Registry.
+
+| Method | Exact parameters and behavior |
+| --- | --- |
+| `objective.execution` | `objective_id`, `executor_id`, `expected_revision`. Requires `registry.objective.read` for the exact executor and its bound principal. On success returns `id`, `state`, `revision`, `executor_id`, `issuer_id`, and `expires_unix_ms`. Rejects unavailable executors, stale revisions and expired objectives. |
+| `executor.suspend`, `executor.resume`, `executor.revoke` | `executor_id`, `expected_revision`, `request_id`. Requires `registry.executor.manage` on that executor. Returns the historical transition receipt. Consult `executor.status` with its separate read grant for current state. |
+
+Executor controls apply to all objectives assigned to that executor.
+Suspension prevents new accepted-revision checks from succeeding.
+Resumption permits fresh checks within the original validity window.
+Revocation is terminal for the registration and withdraws its open
+offers. Accepted objective history remains available to its authorized
+issuer. A desktop owner can revoke desktop grants independently, using
+the broker's session fence. Registry control receipts express a
+Registry transition. A desktop action that already passed the Registry
+check may cross the later desktop dispatch fence. See the
+[race analysis](../labs/LOOPSHELL_V0_8_D2G1_REAL_MISSIONS.md#registry-revocation-and-desktop-dispatch).
+
+An independent desktop client still needs a provider-neutral start
+handle that binds the accepted objective, explicitly delegated profile
+and desktop principal. Work remains on durable run state, per-run
+supervision with polling or events, terminal result retrieval after
+exit, and a dispatch fence shared with Registry changes. The local
+runner provisions these bindings inside a disposable lab process.
+The durable workspace task supports its own admission and control flow.
+
 ## Reproduce
 
 From the repository root with Python 3 and unprivileged Bubblewrap:
