@@ -26,3 +26,5 @@ CATALOG = {
                                semantic_required=True, standalone=True),
     'writer': ApplicationSpec('/usr/lib/libreoffice/program/oosplash', 'libreoffice-writer', profile='flat_odf'),
 }
+
+STANDARD_APPS = frozenset(CATALOG) - {'writer'}

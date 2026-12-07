@@ -15,7 +15,7 @@ from time import monotonic, time
 
 from experiments.objective_registry import RegistryError, _validate_text
 from experiments.registry_rpc import MAX_TEXT_BYTES, VERSION as REGISTRY
-from loopbridge.catalog import CATALOG
+from loopbridge.catalog import STANDARD_APPS
 from loopbridge.identity import Identities
 from loopbridge.mission_runtime import MAX_MISSION_SECONDS, MissionRuntime
 from loopbridge.private_session import Instance
@@ -72,7 +72,7 @@ class ApplicationObjective:
             _validate_text(self.text, MAX_TEXT_BYTES, multiline=True)
         except RegistryError:
             raise ValueError('invalid_objective_text') from None
-        if not self.apps or not set(self.apps) <= CATALOG.keys() or len(set(self.apps)) != len(self.apps):
+        if not self.apps or not set(self.apps) <= STANDARD_APPS or len(set(self.apps)) != len(self.apps):
             raise ValueError('invalid_application_scope')
         if self.artifact is not None:
             Workspace.components(self.artifact)
@@ -518,7 +518,7 @@ def main():
     parser.add_argument('--auth-file', type=Path, help='Dedicated Codex operator auth.json, outside the worktree')
     parser.add_argument('--mission', choices=('calculator', 'browser', 'files'))
     parser.add_argument('--objective-file', type=Path, help='UTF-8 objective supplied by the disposable owner')
-    parser.add_argument('--app', action='append', choices=sorted(CATALOG), help='Grant a custom mission this app')
+    parser.add_argument('--app', action='append', choices=sorted(STANDARD_APPS), help='Grant a custom mission this app')
     parser.add_argument('--artifact', help='Seed and independently read this relative UTF-8 workspace path')
     parser.add_argument('--expected-sha256', help='Optional owner criterion for the enrolled artifact')
     parser.add_argument('--workspace-write', action='store_true', help='Authorize writes inside the custom workspace')
