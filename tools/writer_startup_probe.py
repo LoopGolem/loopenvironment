@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compare Debian Writer startup in disposable namespaces before adding a Bridge profile."""
+"""Compare Debian Writer or Calc startup in disposable namespaces."""
+import argparse
 import json
 import os
 from pathlib import Path
 from secrets import token_hex
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
@@ -14,19 +14,18 @@ from loopbridge.private_session import inherited_display, terminate
 
 EXECUTABLE = '/usr/lib/libreoffice/program/soffice.bin'
 REGISTRY = '/etc/libreoffice/registry'
-APP_ID = 'libreoffice-writer'
 ROOT = Path(__file__).resolve().parents[1]
 RESULT_PREFIX = b'writer-probe:'
 
 
-def launch(log):
+def launch(log, application):
     return subprocess.Popen(
-        [EXECUTABLE, '-env:UserInstallation=file:///tmp/profile', '--writer', '--norestore',
+        [EXECUTABLE, '-env:UserInstallation=file:///tmp/profile', '--' + application, '--norestore',
          '--nofirststartwizard'], env=os.environ | {'SAL_USE_VCLPLUGIN': 'gtk3'},
         stdin=subprocess.DEVNULL, stdout=log, stderr=log)
 
 
-def inside():
+def inside(application):
     import pyatspi
 
     Path('/tmp/sway.conf').write_text('output HEADLESS-1 mode 800x600\nseat seat0 fallback true\n')
@@ -41,20 +40,20 @@ def inside():
         with TemporaryDirectory(dir='/tmp') as directory:
             path = Path(directory) / 'writer.log'
             with path.open('wb') as log:
-                office = launch(log)
+                office = launch(log, application)
                 deadline = monotonic() + 10
                 while monotonic() < deadline:
                     exit_code = office.poll()
                     if exit_code == 81 and not restarted:
-                        office = launch(log)
+                        office = launch(log, application)
                         restarted = True
                         continue
                     if exit_code is not None:
                         break
                     matches = [row for row in windows(sway('get_tree'))
                                if row['pid'] == office.pid and row['shell'] == 'xdg_shell']
-                    if len(matches) == 1 and matches[0]['app_id'] == APP_ID:
-                        window_id = APP_ID
+                    if len(matches) == 1 and matches[0]['app_id'] == 'libreoffice-' + application:
+                        window_id = matches[0]['app_id']
                         frames = [node for app in pyatspi.Registry.getDesktop(0)
                                   if app.get_process_id() == office.pid
                                   for node in app if node.getRoleName() == 'frame']
@@ -73,7 +72,7 @@ def inside():
         terminate(compositor, timeout=2)
 
 
-def probe(root, *, mount_registry):
+def probe(root, *, mount_registry, application):
     uid, gid = os.getuid(), os.getgid()
     (root / 'passwd').write_text(f'loopbridge:x:{uid}:{gid}:Writer probe:/tmp/home:/bin/false\n')
     (root / 'group').write_text(f'loopbridge:x:{gid}:\n')
@@ -99,7 +98,7 @@ def probe(root, *, mount_registry):
         command += ['--setenv', key, value]
     command += ['--chdir', '/app', '--', '/usr/bin/dbus-run-session',
                 '--config-file=/app/loopbridge/private_dbus.conf', '--',
-                '/usr/bin/python3', '-B', '-m', 'tools.writer_startup_probe', '--inside']
+                '/usr/bin/python3', '-B', '-m', 'tools.writer_startup_probe', '--inside', application]
     result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, check=True, timeout=32)
     # D-Bus-activated accessibility services can write to the same stdout.
@@ -111,15 +110,19 @@ def probe(root, *, mount_registry):
 
 
 def main():
-    if sys.argv[1:] == ['--inside']:
-        print(RESULT_PREFIX.decode() + json.dumps(inside()))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('application', choices=('writer', 'calc'), default='writer', nargs='?')
+    parser.add_argument('--inside', action='store_true', help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.inside:
+        print(RESULT_PREFIX.decode() + json.dumps(inside(args.application)))
         return 0
     with TemporaryDirectory(prefix='lbwriter-', dir='/tmp') as directory:
         root = Path(directory)
-        before = probe(root, mount_registry=False)
-        after = probe(root, mount_registry=True)
+        before = probe(root, mount_registry=False, application=args.application)
+        after = probe(root, mount_registry=True, application=args.application)
     print(json.dumps(dict(default_namespace=before, with_read_only_registry=after), indent=2))
-    return int(after['window_app_id'] != APP_ID or after['same_pid_atspi_frames'] != 1)
+    return int(after['window_app_id'] != 'libreoffice-' + args.application or after['same_pid_atspi_frames'] != 1)
 
 
 if __name__ == '__main__':

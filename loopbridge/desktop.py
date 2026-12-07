@@ -17,6 +17,7 @@ from .linux_desktop import process_identity, sway, texts, wait_for, walk, window
 from .workspace import Workspace
 from .web import Web
 from .web_native import page_of
+from .writer import Writer, available as writer_available
 from .teaching_picker import Picker
 from .private_effects import Effects
 from .semantic_operations import (POLICIES, Prepared, SemanticOperations, actions,
@@ -66,6 +67,7 @@ class Desktop:
         self.desktop()
         self.workspace = Workspace(workspace) if workspace else None
         self.profile = tempfile.TemporaryDirectory(prefix='apps-', dir=runtime)
+        self.writer = Writer(self.workspace, Path(self.profile.name) / 'writer')
         self.apps = {}
         self.references = OrderedDict()
         self.operations = SemanticOperations(self)
@@ -74,6 +76,7 @@ class Desktop:
         self.effects = Effects()
 
     def close(self):
+        self.writer.close()
         for app in self.apps.values():
             process = app.process
             if process.poll() is None:
@@ -88,6 +91,8 @@ class Desktop:
         self.profile.cleanup()
 
     def supported(self, app):
+        if app == 'writer':
+            return self.workspace is not None and writer_available()
         spec = CATALOG[app]
         if spec.profile == 'offline_fixture':
             return browser.ready()
@@ -96,6 +101,11 @@ class Desktop:
 
     def app_info(self, app):
         spec = CATALOG[app]
+        if app == 'writer':
+            return dict(app=app, application_id=spec.window_id, installed=os.access(spec.executable, os.X_OK),
+                        launch_supported=self.supported(app), profile=spec.profile, launch_method='app.open_document',
+                        web_site=False, state='running' if self.writer.running() else 'stopped',
+                        mutations=['writer.replace_text', 'writer.save'])
         running = self.apps.get(app)
         return dict(app=app, application_id=spec.window_id, installed=os.access(spec.executable, os.X_OK),
                     launch_supported=self.supported(app), profile=spec.profile,
@@ -167,6 +177,11 @@ class Desktop:
         return saved, node
 
     def window_list(self, app):
+        if app == 'writer':
+            row, identity = self.writer.window()
+            return dict(app=app, windows=[dict(window=str(row['id']), pid=identity[0], process_start=identity[1],
+                                               application_id=row['app_id'], source='sway',
+                                               semantic='writer_uno', ref=None)])
         records, frame, pid, ticks = self.match(app)
         return dict(app=app, windows=[
             dict(window=str(row['id']), pid=pid, process_start=ticks,
@@ -327,6 +342,10 @@ class Desktop:
         return view
 
     def query(self, method, app, params):
+        if method == 'writer.read_text':
+            if app != 'writer':
+                raise Refused('writer_app_required')
+            return self.writer.read()
         if method == 'session.capture':
             return self.effects.acquire()
         if method == 'session.capture.read':
@@ -376,6 +395,8 @@ class Desktop:
         return self.operations.read(method, app, params)
 
     def prepare_launch(self, app, document=None, directory=None):
+        if app == 'writer':
+            return self.writer.prepare_launch(document)
         if not self.supported(app):
             raise Refused('launch_unsupported')
         existing = self.apps.get(app)
@@ -484,6 +505,10 @@ class Desktop:
         return Prepared(send, lambda: wait_for(verify, timeout=30))
 
     def prepare_operation(self, method, app, params):
+        if method.startswith('writer.'):
+            if app != 'writer':
+                raise Refused('writer_app_required')
+            return self.writer.prepare(method, params)
         if method.startswith(('session.pointer.', 'session.keyboard.')):
             return self.effects.prepare(method.rsplit('.', 1)[1], params['ref'], params.get('x'), params.get('y'),
                                         lambda: {app.identity for app in self.apps.values()},

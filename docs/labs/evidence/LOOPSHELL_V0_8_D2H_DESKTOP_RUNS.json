@@ -1,0 +1,640 @@
+{
+  "editor_deterministic": {
+    "classification": "LOCAL FUNCTIONAL GO",
+    "provider": "deterministic",
+    "contract": {
+      "version": "task-contract/1",
+      "binding": {
+        "objective_id": "e57fc6689c0e5c2102615e345f6b572e",
+        "accepted_revision": 3,
+        "environment_id": "196e7ecf5bfe0c2ff248e22393c348b1",
+        "executor_id": "5a4c79e6aa85998293bbb5f84ace4ae6",
+        "executor_principal": "8ac4f959a6e115b68d74a721eb69ecea"
+      },
+      "delegation": {
+        "profile_id": "ce6c048766398fbb7cae51ca6e1c168f",
+        "capabilities": {
+          "session.discover": [
+            "*"
+          ],
+          "workspace.read": [
+            "workspace"
+          ],
+          "desktop.observe": [
+            "app:editor"
+          ],
+          "app.launch": [
+            "app:editor"
+          ],
+          "desktop.control": [
+            "app:editor"
+          ],
+          "workspace.write": [
+            "workspace"
+          ]
+        },
+        "approval": "automatic",
+        "supervision": "autonomous",
+        "operator_id": "4f37ec0d844ec74a0f2018cbf1deec20",
+        "runtime": {
+          "mission_seconds": 300,
+          "operation_seconds": 60,
+          "capability_seconds": {}
+        },
+        "call_limit": 100,
+        "session_id": "07575310501202ab"
+      },
+      "execution": "completed",
+      "independently_verified_effects": [
+        {
+          "subject": "workspace_write",
+          "operation_id": "55b345946bc7db588050083a492e546d",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "app_open_document",
+          "operation_id": "99d42e2e7b853a64c2fcdc2e8402ae84",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "element_set_text",
+          "operation_id": "5295cc8f554d3efdb38e175e3d68b7d9",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "element_invoke",
+          "operation_id": "512b9b0b00f7b33528e863bd5c997b74",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "notes.txt",
+          "size": 48,
+          "sha256": "cd4f6852e2915f4133519f13251156e4ed51bac19feadb80a67b7c2918f60b09",
+          "verifier": "trusted_workspace_read_after_mediated_dispatch"
+        }
+      ],
+      "criteria": [
+        {
+          "kind": "artifact_sha256",
+          "subject": "notes.txt",
+          "expected_sha256": "cd4f6852e2915f4133519f13251156e4ed51bac19feadb80a67b7c2918f60b09",
+          "origin": "owner",
+          "principal": "d3a072bd1cf03c872fad27c0f5ccac16",
+          "status": "satisfied",
+          "verification": {
+            "subject": "notes.txt",
+            "size": 48,
+            "sha256": "cd4f6852e2915f4133519f13251156e4ed51bac19feadb80a67b7c2918f60b09",
+            "verifier": "trusted_workspace_read_after_mediated_dispatch"
+          }
+        }
+      ],
+      "objective_assessment": {
+        "outcome": "completed",
+        "reason": "",
+        "kind": "operator_reported",
+        "principal": "8ac4f959a6e115b68d74a721eb69ecea"
+      },
+      "evidence": [
+        {
+          "kind": "desktop_run",
+          "id": "5c6f5c6dd733067804c0c18013a3e930"
+        },
+        {
+          "kind": "desktop_session",
+          "id": "07575310501202ab"
+        }
+      ]
+    },
+    "effects": {
+      "items": [
+        {
+          "operation": "55b345946bc7db588050083a492e546d",
+          "tool": "workspace_write",
+          "request_id": "3095bdd95120505a36986a63d553084d",
+          "state": "confirmed"
+        },
+        {
+          "operation": "99d42e2e7b853a64c2fcdc2e8402ae84",
+          "tool": "app_open_document",
+          "request_id": "eac6eae6b37a2b360a070eabfa09a71c",
+          "state": "confirmed"
+        },
+        {
+          "operation": "5295cc8f554d3efdb38e175e3d68b7d9",
+          "tool": "element_set_text",
+          "request_id": "d839277e9a817b361469b91d1575b5d7",
+          "state": "confirmed"
+        },
+        {
+          "operation": "512b9b0b00f7b33528e863bd5c997b74",
+          "tool": "element_invoke",
+          "request_id": "d4975e131e0d3755900e0b0679657911",
+          "state": "confirmed"
+        }
+      ],
+      "next": null
+    },
+    "lifecycle": [
+      "admitted",
+      "running",
+      "paused",
+      "stepping",
+      "paused",
+      "running",
+      "completed"
+    ],
+    "cancellation": "cancelled"
+  },
+  "editor_real_model": {
+    "classification": "LOCAL FUNCTIONAL GO",
+    "contract": {
+      "version": "task-contract/1",
+      "binding": {
+        "objective_id": "ef83a405b89263d2ad9b99b06fc2df11",
+        "accepted_revision": 3,
+        "environment_id": "7c0bbe0b8824c833c0a1c797c1dd3ac4",
+        "executor_id": "fc83ae73cc5a83c36fca1da03da42da8",
+        "executor_principal": "a8c99ecb51578cf271e6b1d3de656fac"
+      },
+      "delegation": {
+        "profile_id": "b054c35679499cbbf7dd4909650b0ab7",
+        "capabilities": {
+          "session.discover": [
+            "*"
+          ],
+          "workspace.read": [
+            "workspace"
+          ],
+          "desktop.observe": [
+            "app:editor"
+          ],
+          "app.launch": [
+            "app:editor"
+          ],
+          "desktop.control": [
+            "app:editor"
+          ],
+          "workspace.write": [
+            "workspace"
+          ]
+        },
+        "approval": "automatic",
+        "supervision": "autonomous",
+        "operator_id": "35373bc673459eef4a9a6b0007ac43c5",
+        "runtime": {
+          "mission_seconds": 195,
+          "operation_seconds": 60,
+          "capability_seconds": {}
+        },
+        "call_limit": 100,
+        "session_id": "ad56fc837a49622f"
+      },
+      "execution": "completed",
+      "independently_verified_effects": [
+        {
+          "subject": "workspace_write",
+          "operation_id": "46fa3b3441b29b7b0cf0d670237a4ceb",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "app_open_document",
+          "operation_id": "bc9e0b1783dba4c161b23a62737bb8a6",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "element_set_text",
+          "operation_id": "91b1c7857f4e5ff20feccdb0436e2929",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "element_invoke",
+          "operation_id": "ca30aa6c841b521aa37c5b879fc3b612",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "external-run.txt",
+          "size": 42,
+          "sha256": "b17de4434fa92dc2cabf9232d66f6dfc540374792c43ca716adab17bdbba28a3",
+          "verifier": "trusted_workspace_read_after_mediated_dispatch"
+        }
+      ],
+      "criteria": [
+        {
+          "kind": "artifact_sha256",
+          "subject": "external-run.txt",
+          "expected_sha256": "b17de4434fa92dc2cabf9232d66f6dfc540374792c43ca716adab17bdbba28a3",
+          "origin": "owner",
+          "principal": "caa4ea6bb78f1370e11a5377a9012558",
+          "status": "satisfied",
+          "verification": {
+            "subject": "external-run.txt",
+            "size": 42,
+            "sha256": "b17de4434fa92dc2cabf9232d66f6dfc540374792c43ca716adab17bdbba28a3",
+            "verifier": "trusted_workspace_read_after_mediated_dispatch"
+          }
+        }
+      ],
+      "objective_assessment": {
+        "outcome": "completed",
+        "reason": "",
+        "kind": "operator_reported",
+        "principal": "a8c99ecb51578cf271e6b1d3de656fac"
+      },
+      "evidence": [
+        {
+          "kind": "desktop_run",
+          "id": "abf2b73bb73561ee065cb30c9f9f14da"
+        },
+        {
+          "kind": "desktop_session",
+          "id": "ad56fc837a49622f"
+        }
+      ]
+    },
+    "status": {
+      "id": "abf2b73bb73561ee065cb30c9f9f14da",
+      "state": "completed",
+      "revision": 7,
+      "generation": 7,
+      "expires_unix": 1796663314.3713698,
+      "session_id": "ad56fc837a49622f",
+      "calls": 14,
+      "objective_id": "ef83a405b89263d2ad9b99b06fc2df11",
+      "accepted_revision": 3,
+      "new_mutations_fenced": true,
+      "pending": null,
+      "effect_count": 4,
+      "reconciliation": "none"
+    },
+    "effects": {
+      "items": [
+        {
+          "operation": "46fa3b3441b29b7b0cf0d670237a4ceb",
+          "tool": "workspace_write",
+          "request_id": "667a86856e2eb899602603179b7364a2",
+          "state": "confirmed"
+        },
+        {
+          "operation": "bc9e0b1783dba4c161b23a62737bb8a6",
+          "tool": "app_open_document",
+          "request_id": "081c9e1227f27e5e3ae1419a6e3c1267",
+          "state": "confirmed"
+        },
+        {
+          "operation": "91b1c7857f4e5ff20feccdb0436e2929",
+          "tool": "element_set_text",
+          "request_id": "92f2be4dce7ec9048ef4f4027a1ffe63",
+          "state": "confirmed"
+        },
+        {
+          "operation": "ca30aa6c841b521aa37c5b879fc3b612",
+          "tool": "element_invoke",
+          "request_id": "74381deef8976e1199fea5b7d2358f7d",
+          "state": "confirmed"
+        }
+      ],
+      "next": null
+    },
+    "operator": {
+      "tool_attempts": 13,
+      "tool_counts": {
+        "apps_list": 1,
+        "workspace_list": 1,
+        "app_open_document": 1,
+        "windows_list": 3,
+        "element_summary": 1,
+        "element_find": 3,
+        "element_set_text": 1,
+        "element_invoke": 1,
+        "workspace_read": 1
+      },
+      "tool_calls": [
+        {
+          "tool": "apps_list",
+          "kind": "read",
+          "state": "observed",
+          "seconds": 0.002
+        },
+        {
+          "tool": "workspace_list",
+          "kind": "read",
+          "state": "observed",
+          "seconds": 0.005
+        },
+        {
+          "tool": "app_open_document",
+          "kind": "mutation",
+          "state": "confirmed",
+          "seconds": 1.815,
+          "operation_id": "bc9e0b1783dba4c161b23a62737bb8a6"
+        },
+        {
+          "tool": "windows_list",
+          "kind": "read",
+          "state": "observed",
+          "seconds": 0.006
+        },
+        {
+          "tool": "element_summary",
+          "kind": "read",
+          "state": "observed",
+          "seconds": 0.012
+        },
+        {
+          "tool": "element_find",
+          "kind": "read",
+          "state": "matched",
+          "seconds": 0.187
+        },
+        {
+          "tool": "element_set_text",
+          "kind": "mutation",
+          "state": "confirmed",
+          "seconds": 0.099,
+          "operation_id": "91b1c7857f4e5ff20feccdb0436e2929"
+        },
+        {
+          "tool": "windows_list",
+          "kind": "read",
+          "state": "observed",
+          "seconds": 0.007
+        },
+        {
+          "tool": "element_find",
+          "kind": "read",
+          "state": "unresolved",
+          "seconds": 0.129,
+          "action": "page.save"
+        },
+        {
+          "tool": "windows_list",
+          "kind": "read",
+          "state": "observed",
+          "seconds": 0.075
+        },
+        {
+          "tool": "element_find",
+          "kind": "read",
+          "state": "matched",
+          "seconds": 0.401,
+          "action": "page.save"
+        },
+        {
+          "tool": "element_invoke",
+          "kind": "mutation",
+          "state": "confirmed",
+          "seconds": 0.087,
+          "operation_id": "ca30aa6c841b521aa37c5b879fc3b612",
+          "action": "page.save"
+        },
+        {
+          "tool": "workspace_read",
+          "kind": "read",
+          "state": "observed",
+          "seconds": 0.003
+        }
+      ],
+      "assessment": {
+        "outcome": "completed",
+        "reason": ""
+      },
+      "codex": {
+        "exit_code": 0,
+        "stop": null,
+        "turns": 1,
+        "usage": {
+          "input_tokens": 167284,
+          "cached_input_tokens": 135680,
+          "output_tokens": 566
+        },
+        "boundary_checked": true,
+        "categories": []
+      },
+      "model": "gpt-6.2-sol",
+      "elapsed_seconds": 103.659,
+      "provider_egress_outcomes": {
+        "tcp_connected": 29,
+        "host_denied": 2
+      },
+      "cli": "0.172.0",
+      "reasoning_effort": "low"
+    }
+  },
+  "writer_deterministic": {
+    "classification": "LOCAL FUNCTIONAL GO",
+    "provider": "deterministic",
+    "contract": {
+      "version": "task-contract/1",
+      "binding": {
+        "objective_id": "9e33976ef4254eeeb19fc8548c66f09e",
+        "accepted_revision": 3,
+        "environment_id": "c56117b1c82e83c089c0c25f05e21318",
+        "executor_id": "251042b8cd08529df0d59324f4147015",
+        "executor_principal": "269600e790396fe3f0312afc090552bb"
+      },
+      "delegation": {
+        "profile_id": "d7fe881b673ed81445351dd28a79442b",
+        "capabilities": {
+          "session.discover": [
+            "*"
+          ],
+          "workspace.read": [
+            "workspace"
+          ],
+          "desktop.observe": [
+            "app:writer"
+          ],
+          "app.launch": [
+            "app:writer"
+          ],
+          "desktop.control": [
+            "app:writer"
+          ],
+          "workspace.write": [
+            "workspace"
+          ]
+        },
+        "approval": "automatic",
+        "supervision": "autonomous",
+        "operator_id": "29c84d872a0d34def6f4c0b93c129cef",
+        "runtime": {
+          "mission_seconds": 300,
+          "operation_seconds": 60,
+          "capability_seconds": {}
+        },
+        "call_limit": 100,
+        "session_id": "379548fc3b604cc3"
+      },
+      "execution": "completed",
+      "independently_verified_effects": [
+        {
+          "subject": "workspace_write",
+          "operation_id": "6421cc0f97c8c611e952c1b435285634",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "app_open_document",
+          "operation_id": "f1daa3c0fc444c0f50398016ca484f9f",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "writer_replace_text",
+          "operation_id": "db60bf47212ab0de6b099a0eb8cc566f",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "writer_save",
+          "operation_id": "3febb286fdbf97071620d9f5afadfda5",
+          "verifier": "desktop_adapter_confirmation"
+        },
+        {
+          "subject": "document.fodt",
+          "size": 28790,
+          "sha256": "05cd7cc851dfda79d6c491e3b2f32c29da8784f0f9becbeaa0aca2697f74afd3",
+          "verifier": "trusted_workspace_read_after_mediated_dispatch"
+        }
+      ],
+      "criteria": [],
+      "objective_assessment": {
+        "outcome": "completed",
+        "reason": "",
+        "kind": "operator_reported",
+        "principal": "269600e790396fe3f0312afc090552bb"
+      },
+      "evidence": [
+        {
+          "kind": "desktop_run",
+          "id": "5fee508ee19c4a54a8da599bbfc6a74f"
+        },
+        {
+          "kind": "desktop_session",
+          "id": "379548fc3b604cc3"
+        },
+        {
+          "kind": "desktop_reconciliation",
+          "state": "none"
+        }
+      ]
+    },
+    "effects": {
+      "items": [
+        {
+          "operation": "6421cc0f97c8c611e952c1b435285634",
+          "tool": "workspace_write",
+          "request_id": "2e470aae3111532b7a66d04f93ad908d",
+          "state": "confirmed",
+          "confirmed_after_fence": false
+        },
+        {
+          "operation": "f1daa3c0fc444c0f50398016ca484f9f",
+          "tool": "app_open_document",
+          "request_id": "d389216d38ef2860f909866bee256365",
+          "state": "confirmed",
+          "confirmed_after_fence": false
+        },
+        {
+          "operation": "db60bf47212ab0de6b099a0eb8cc566f",
+          "tool": "writer_replace_text",
+          "request_id": "432ae0ffbe619bdcdc50d64ebbc731a1",
+          "state": "confirmed",
+          "confirmed_after_fence": false
+        },
+        {
+          "operation": "3febb286fdbf97071620d9f5afadfda5",
+          "tool": "writer_save",
+          "request_id": "b6a1c41b56669a73b0c21111d7696fd2",
+          "state": "confirmed",
+          "confirmed_after_fence": false,
+          "verification": {
+            "document": "document.fodt",
+            "sha256": "05cd7cc851dfda79d6c491e3b2f32c29da8784f0f9becbeaa0aca2697f74afd3",
+            "size": 28790,
+            "verifier": "independent_flat_odf_readback"
+          }
+        }
+      ],
+      "next": null
+    }
+  },
+  "calc_trusted_startup": {
+    "default_namespace": {
+      "registry_visible": false,
+      "restarted": false,
+      "exit_code": -6,
+      "window_app_id": null,
+      "same_pid_atspi_frames": 0,
+      "uno_runtime_exception": true
+    },
+    "with_read_only_registry": {
+      "registry_visible": true,
+      "restarted": true,
+      "exit_code": null,
+      "window_app_id": "libreoffice-calc",
+      "same_pid_atspi_frames": 1,
+      "uno_runtime_exception": false
+    }
+  },
+  "cancelled_result_reopened_after_service_restart": true,
+  "writer_confirmed_rehearsals": [
+    {
+      "classification": "LOCAL FUNCTIONAL GO",
+      "binding": {
+        "objective_id": "87f3be617fd94049b919cb746b889bde",
+        "accepted_revision": 3,
+        "environment_id": "5dd8482ccd3e5e182cbc302a888f895f",
+        "executor_id": "954716a9754f5f15f7d7a7ac160551c1",
+        "executor_principal": "72ed47ff0d7a7a0d36426a6283811119"
+      },
+      "saved_artifact": {
+        "subject": "document.fodt",
+        "size": 28792,
+        "sha256": "8595633aac56d7d40fa0a46793f67b1368a0ed731428fb7a999700c2db9f0de5",
+        "verifier": "trusted_workspace_read_after_mediated_dispatch"
+      },
+      "save_receipt": {
+        "operation": "2a435af7b2f79017077697d9c61c50a0",
+        "tool": "writer_save",
+        "request_id": "e5c63a4cbdf4b212e1263532813fabe5",
+        "state": "confirmed",
+        "confirmed_after_fence": false,
+        "verification": {
+          "document": "document.fodt",
+          "sha256": "8595633aac56d7d40fa0a46793f67b1368a0ed731428fb7a999700c2db9f0de5",
+          "size": 28792,
+          "verifier": "independent_flat_odf_readback"
+        }
+      }
+    },
+    {
+      "classification": "LOCAL FUNCTIONAL GO",
+      "binding": {
+        "objective_id": "8cdc1609b4192dde8d355d78acb79da1",
+        "accepted_revision": 3,
+        "environment_id": "fa2373a86b9eaccc76970cd3052b35d3",
+        "executor_id": "6097e5f51d7a75cb2b68153d4adca61c",
+        "executor_principal": "40adcaa2c52531d1eec2c5c0cc4d4517"
+      },
+      "saved_artifact": {
+        "subject": "document.fodt",
+        "size": 28790,
+        "sha256": "0c3f14226cd1b4bca92aa16bbdde0ac905fca193895c0cf277d0f8c0036eeadc",
+        "verifier": "trusted_workspace_read_after_mediated_dispatch"
+      },
+      "save_receipt": {
+        "operation": "140fc0d4ddb8557b9ffa7275924aba3b",
+        "tool": "writer_save",
+        "request_id": "48ca10fc74c5e21b6ce3257b708885c6",
+        "state": "confirmed",
+        "confirmed_after_fence": false,
+        "verification": {
+          "document": "document.fodt",
+          "sha256": "0c3f14226cd1b4bca92aa16bbdde0ac905fca193895c0cf277d0f8c0036eeadc",
+          "size": 28790,
+          "verifier": "independent_flat_odf_readback"
+        }
+      }
+    }
+  ],
+  "standalone_observer_discovery": true
+}

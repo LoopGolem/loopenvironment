@@ -162,10 +162,10 @@ def serve(root, identities, mode, workspace=None, *, watch_adapter=False, presen
             endpoint = ingress_layout.public_socket
         broker_options = {} if mission_runtime is None else dict(mission_runtime=mission_runtime)
         if mode == 'desktop':
-            from .catalog import CATALOG
+            from .catalog import STANDARD_APPS
             from .desktop_broker import DesktopBroker
             from .teaching import AnnotationStore
-            broker_class, session, catalog = DesktopBroker, DESKTOP_SESSION, CATALOG
+            broker_class, session, catalog = DesktopBroker, DESKTOP_SESSION, STANDARD_APPS
             broker_options['annotation_store'] = AnnotationStore((session_state or root) / 'annotations.sqlite3')
             broker_options['presentation'] = presentation
         else:

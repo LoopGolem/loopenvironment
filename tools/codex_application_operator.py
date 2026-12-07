@@ -337,7 +337,7 @@ def terminal(buffers, code, stop):
     return summary, diagnostics
 
 
-def run(root, auth, model, objective, server, *, output_bytes, provider_idle=60):
+def run(root, auth, model, objective, server, *, output_bytes, provider_idle=60, instructions=INSTRUCTIONS):
     allowed = server.allowed
     folder = profile(root, allowed, operation_timeout=server.operation_timeout)
     mcp_path, proxy_path = root / 'mcp.sock', root / 'egress.sock'
@@ -353,7 +353,7 @@ def run(root, auth, model, objective, server, *, output_bytes, provider_idle=60)
             ), ('exec', '--strict-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
                 '--model', model, '-c', 'model_reasoning_effort="low"', '--json', '--output-schema', '/operator/.codex/outcome.json', '-'),
                 provider_window=provider_window, provider_idle=provider_idle)
-            buffers, code, stop = collect(command, objective + '\n\n' + INSTRUCTIONS,
+            buffers, code, stop = collect(command, objective + '\n\n' + instructions,
                                           server.context, output_bytes)
             report, diagnostics = terminal(buffers, code, stop)
         finally:

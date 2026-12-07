@@ -116,10 +116,13 @@ def isolated_python(entry):
 
 
 class Instance:
-    def __init__(self, root, manifest, hosts=(), *, hardened=None, mission_runtime=None):
+    def __init__(self, root, manifest, hosts=(), *, hardened=None, mission_runtime=None, run_profile=None):
         if mission_runtime is not None and hardened is not None:
             raise ValueError('mission_runtime_requires_disposable_profile')
+        if run_profile is not None and (hardened is not None or mission_runtime is not None or hosts):
+            raise ValueError('desktop_run_requires_offline_disposable_profile')
         self.mission_runtime = mission_runtime
+        self.run_profile = run_profile
         self.id = secrets.token_hex(8)
         self.root = root / self.id
         try:
@@ -229,6 +232,15 @@ class Instance:
         if self.mission_runtime is not None:
             from dataclasses import asdict
             env['LOOPBRIDGE_MISSION_RUNTIME'] = json.dumps(asdict(self.mission_runtime))
+        if self.run_profile is not None:
+            state, bootstrap = self.run_profile
+            command += ['--ro-bind', str(source.parent / 'experiments'), '/app/experiments',
+                        '--bind', str(private_directory(state, create=False)), '/private/runs']
+            if 'writer' in bootstrap['profile']['apps']:
+                from .writer import REGISTRY
+                command += ['--ro-bind', REGISTRY, REGISTRY]
+                env['LOOPBRIDGE_WRITER_PROFILE'] = '1'
+            manifest = dict(identity=manifest, desktop_run=bootstrap)
         for key, value in env.items():
             command.extend(('--setenv', key, value))
         command += ['--', '/usr/bin/dbus-run-session', '--config-file=/app/loopbridge/private_dbus.conf', '--']
@@ -562,7 +574,12 @@ def inside_service(*, hardened=False):
         progress(Phase.BROKER_BOOTSTRAP)
     protect_process()
     identities = Identities()
-    identities.load_manifest(json.loads(sys.stdin.buffer.readline(4097), object_pairs_hook=unique_object))
+    manifest = json.loads(sys.stdin.buffer.readline(4097), object_pairs_hook=unique_object)
+    run_bootstrap = None
+    if not hardened and type(manifest) is dict and manifest.keys() == {'identity', 'desktop_run'}:
+        run_bootstrap = manifest['desktop_run']
+        manifest = manifest['identity']
+    identities.load_manifest(manifest)
     close_bootstrap_stdin()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -573,10 +590,16 @@ def inside_service(*, hardened=False):
         from .mission_runtime import MissionRuntime
         mission_runtime = MissionRuntime(**json.loads(raw))
     try:
-        with serve(PRIVATE / 'runtime', identities, 'desktop', PRIVATE / 'workspace',
-                   watch_adapter=True, presentation=presentation,
-                   session_state=PRIVATE / 'state' if hardened else None,
-                   startup_progress=progress, mission_runtime=mission_runtime) as (endpoint, adapter):
+        if run_bootstrap is not None:
+            from experiments.desktop_runs import serve_desktop_runs
+            lifecycle = serve_desktop_runs(PRIVATE / 'runtime', PRIVATE / 'runs', identities,
+                                            PRIVATE / 'workspace', private_id(), run_bootstrap)
+        else:
+            lifecycle = serve(PRIVATE / 'runtime', identities, 'desktop', PRIVATE / 'workspace',
+                              watch_adapter=True, presentation=presentation,
+                              session_state=PRIVATE / 'state' if hardened else None,
+                              startup_progress=progress, mission_runtime=mission_runtime)
+        with lifecycle as (endpoint, adapter):
             try:
                 if progress is not None:
                     progress(Phase.BROKER_READY)

@@ -116,12 +116,15 @@ class Workspace:
         return dict(entries=page, next=offset + len(page) if offset + len(page) < len(entries) else None)
 
     def read(self, name):
+        return self.read_bytes(name, 4096).decode('utf-8')
+
+    def read_bytes(self, name, limit):
         with self.opened(name) as (fd, _):
             with os.fdopen(os.dup(fd), 'rb') as stream:
-                data = stream.read(4097)
-            if len(data) > 4096:
+                data = stream.read(limit + 1)
+            if len(data) > limit:
                 raise ValueError('workspace_size_limit')
-        return data.decode('utf-8')
+        return data
 
     def prepare(self, name, text):
         if len(text.encode('utf-8')) > MAX_TEXT:
