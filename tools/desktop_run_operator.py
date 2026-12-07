@@ -44,15 +44,19 @@ def activate(operator, monitor, run, profile, state, adapter, seconds):
     Journal(state).write(claim, run['id'])
     context = PlanningContext(monotonic() + remaining, Event())
     done = Event()
+    stop_reason = None
 
     def watch():
+        nonlocal stop_reason
         while not done.wait(.2):
             try:
                 current = monitor.call('run.status', run_id=run['id'])
                 if current['state'] not in ACTIVE or current['generation'] != run['generation']:
+                    stop_reason = 'generation_changed'
                     context.cancelled.set()
                     return
             except (Fault, OSError, EOFError, AssertionError):
+                stop_reason = 'operator_monitor_unavailable'
                 context.cancelled.set()
                 return
 
@@ -83,8 +87,7 @@ def activate(operator, monitor, run, profile, state, adapter, seconds):
         except Fault as error:
             if error.message not in ('stale_revision', 'invalid_run_state', 'run_expired', 'objective_expired'):
                 raise
-    return dict(run_id=run['id'], generation=run['generation'], operator=outcome,
-                stopped='generation_changed' if context.cancelled.is_set() else None)
+    return dict(run_id=run['id'], generation=run['generation'], operator=outcome, stopped=stop_reason)
 
 
 def serve(operator, monitor, profile, state, adapter, seconds, wait_seconds, run_id=None):
