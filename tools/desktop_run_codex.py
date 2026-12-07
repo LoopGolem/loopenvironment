@@ -12,8 +12,7 @@ from time import monotonic
 from loopbridge.mcp import RpcError, Server
 from loopbridge.protocol import Fault
 from tools import codex_application_operator as codex
-from tools.desktop_run_demo import admit, confirmed, provision
-from tools.workspace_planner import PlanningContext
+from tools.workspace_planner import PlanningContext, PlanningStopped
 
 ARTIFACT = 'external-run.txt'
 CONTENT = 'The supervisor resumed this mediated run.\n'
@@ -33,7 +32,9 @@ class RunMCP(Server):
         self.tools = {row['name']: row for row in profile['tools']}
         self.allowed = self.tools.keys()
         self.limit = limit
-        self.operation_timeout = 60
+        runtime = profile['runtime']
+        self.operation_timeout = max(runtime['operation_seconds'], *runtime['capability_seconds'].values(),
+                                     1)
         self.uncertain = self.in_flight = self.limit_reached = False
         self.attempts = 0
         self.calls = []
@@ -54,7 +55,10 @@ class RunMCP(Server):
         mutation = self.tools[name]['mutation']
         if mutation and self.uncertain:
             raise RpcError(-32002, 'previous_mutation_uncertain')
-        self.client.timeout = min(self.operation_timeout + 2, self.context.remaining())
+        try:
+            self.client.timeout = min(self.operation_timeout + 2, self.context.remaining())
+        except PlanningStopped as error:
+            raise RpcError(-32002, error.reason) from None
         self.in_flight = mutation
         start = monotonic()
         try:
@@ -85,7 +89,15 @@ class RunMCP(Server):
                     tool_calls=self.calls)
 
 
+def run_turn(root, login, model, operator, run, objective, profile, context):
+    limit = min(72, profile['call_limit'] - run['calls'])
+    gateway = RunMCP(operator, run, context, profile, limit)
+    return codex.run(root, login, model, objective, gateway, output_bytes=1048576, instructions=INSTRUCTIONS)
+
+
 def demonstrate(root, login, model, seconds):
+    from tools.desktop_run_demo import admit, confirmed, provision
+
     with provision(root, artifact=ARTIFACT, expected=CONTENT, seconds=seconds + 30) as (clients, _):
         author, operator = clients['issuer'], clients['executor']
         supervisor, observer = clients['supervisor'], clients['observer']
@@ -97,8 +109,7 @@ def demonstrate(root, login, model, seconds):
         resumed = supervisor.control('continue', observer.call('run.status', run_id=step['id']))
         objective = operator.call('objective.status', objective_id=resumed['objective_id'])['text']
         context = PlanningContext(monotonic() + seconds, Event())
-        gateway = RunMCP(operator, resumed, context, profile, 36)
-        outcome = codex.run(root, login, model, objective, gateway, output_bytes=1048576, instructions=INSTRUCTIONS)
+        outcome = run_turn(root, login, model, operator, resumed, objective, profile, context)
         operator.timeout = 8
         status = observer.call('run.status', run_id=resumed['id'])
         if status['state'] == 'running' and status['pending'] is None:

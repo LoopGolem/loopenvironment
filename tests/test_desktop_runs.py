@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import os
+from base64 import b64decode
 from pathlib import Path
 from secrets import token_hex, token_urlsafe
 from tempfile import TemporaryDirectory
@@ -51,7 +52,8 @@ class DesktopRuns(unittest.TestCase):
         credentials = {role: token_urlsafe(32) for role in roles}
         verifiers = {actors[role]: sha256(token.encode()).hexdigest() for role, token in credentials.items()}
         self.profile = RunProfile(token_hex(16), token_hex(16), token_hex(16), operator_id=token_hex(16),
-                                  apps=('editor',), expires_unix=int(time()) + 600, workspace_write=True, **actors)
+                                  apps=('editor',), expires_unix=int(time()) + 600, workspace_write=True,
+                                  artifact='synthetic.txt', artifact_delivery=True, **actors)
         self.broker = DesktopRunBroker(Identities(), {'desktop': self.adapter}, os.getuid(), Journal(self.root),
                                        profile=self.profile, runtime=MissionRuntime(120), verifiers=verifiers,
                                        state=self.root, session_id='private', workspace=self.root)
@@ -208,3 +210,25 @@ class DesktopRuns(unittest.TestCase):
         self.assertEqual(recovered['effects'], [])
         self.assertIsNone(recovered['pending'])
         self.assertEqual(recovered['mutations'][request_id][1]['reason'], 'interrupted_before_submission')
+
+    def test_artifact_requires_observer_and_retains_verified_terminal_bytes(self):
+        artifact = self.root / 'synthetic.txt'
+        original = 'verified text\n' * 210
+        artifact.write_text(original)
+        run_id = self.started['id']
+        self.assertEqual(self.call('executor', 'run.current')['run']['id'], run_id)
+        with self.assertRaisesRegex(Fault, 'run_artifact_unavailable'):
+            self.call('observer', 'run.artifact', run_id=run_id, offset=0)
+        self.call('executor', 'run.report', run_id=run_id, request_id=token_hex(16),
+                  expected_revision=self.started['revision'], assessment={'outcome': 'completed'})
+        self.assertIsNone(self.call('executor', 'run.current')['run'])
+        artifact.write_text('newer unverified workspace content')
+        for actor in ('issuer', 'executor', 'supervisor'):
+            with self.assertRaisesRegex(Fault, 'denied'):
+                self.call(actor, 'run.artifact', run_id=run_id, offset=0)
+        first = self.call('observer', 'run.artifact', run_id=run_id, offset=0)
+        last = self.call('observer', 'run.artifact', run_id=run_id, offset=first['next'])
+        self.assertEqual(first['sha256'], sha256(original.encode()).hexdigest())
+        self.assertEqual(first['sha256'], last['sha256'])
+        self.assertEqual(b64decode(first['data']) + b64decode(last['data']), original.encode())
+        self.assertIsNone(last['next'])
