@@ -192,7 +192,19 @@ owner-supplied objective, app scope and artifact criterion. The
 [external client contract](design/LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md#external-client-handoff)
 covers executor-level Registry controls and existing workspace
 supervision. Durable desktop runs, a shared Registry and desktop dispatch
-fence, and longer-duration security qualification remain open.
+fence for separately deployed services, and longer-duration security
+qualification remain open.
+
+#### V0.8-D.2H — Generic desktop runs and supervision
+
+The opt-in [desktop run profile](design/LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md#desktop-run1)
+serves provider-neutral admission, start, pause, continue, step, cancel,
+and retained outcomes. Its co-located Registry and desktop broker
+serialize control and native submission. The
+[lab runbook](labs/LOOPSHELL_V0_8_D2H_DESKTOP_RUNS.md) records the
+independent client, a real Editor run, the scoped Writer profile and
+Calc startup correlation. Cross-service deployment, explicit unknown
+effect reconciliation and production ingress remain open.
 
 ### V0.9 — Observable Actuation
 

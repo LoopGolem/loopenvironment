@@ -32,6 +32,7 @@ READS = {
     'web.controls_page': {'ref', 'offset'},
     'web.discover': {'ref'},
     'workspace.read': {'path'},
+    'writer.read_text': {'app'},
 }
 WRITES = {
     'session.keyboard.type': ({'ref', 'text'}, 'desktop.input'),
@@ -59,6 +60,8 @@ WRITES = {
     'workspace.write': ({'path', 'text'}, 'workspace.write'),
     'workspace.mkdir': ({'path'}, 'workspace.write'),
     'workspace.rename': ({'source', 'destination'}, 'workspace.write'),
+    'writer.replace_text': ({'app', 'text'}, 'desktop.control'),
+    'writer.save': ({'app'}, 'desktop.control'),
 }
 LEASE = {'lease', 'epoch', 'generation'}
 EFFECT_REQUIREMENTS = {'page.save': (('workspace.write', 'workspace'),)}
@@ -197,6 +200,8 @@ class DesktopBroker(Broker):
             extra = EFFECT_REQUIREMENTS.get(params.get('action'), ())
             if method in ('app.open_document', 'app.open_directory', 'element.select'):
                 extra = (('workspace.read', 'workspace'),)
+            elif method == 'writer.save':
+                extra = (('workspace.read', 'workspace'), ('workspace.write', 'workspace'))
             return self.dispatch(session, connection, params, 'desktop.prepare',
                                  (method, app, arguments), target, capability, observation, handle, extra)
         read_capability = ('session.discover' if method == 'app.list' else 'desktop.capture'

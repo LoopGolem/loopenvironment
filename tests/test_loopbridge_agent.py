@@ -12,7 +12,7 @@ class Bridge:
     def __init__(self):
         self.calls = []
         self.outcome = None
-        self.scopes = {cap: ['*', 'workspace', 'app:editor', 'app:browser', 'app:files', 'app:calculator']
+        self.scopes = {cap: ['*', 'workspace', 'app:editor', 'app:browser', 'app:files', 'app:calculator', 'app:writer']
                        for group in SCOPES.values() for cap in group}
 
     def call(self, method, **params):
@@ -79,7 +79,7 @@ class MCPTests(unittest.TestCase):
         names = {tool['name'] for tool in reply['tools']}
         self.assertTrue({'session_capture', 'windows_list'} <= names)
         self.assertTrue({'lease_acquire', 'web_discover', 'session_pointer_click',
-                         'workspace_write'}.isdisjoint(names))
+                         'workspace_write', 'writer_read_text', 'writer_replace_text', 'writer_save'}.isdisjoint(names))
         self.assertFalse(self.server.ready)
 
     def test_summary_discovery_and_arguments(self):

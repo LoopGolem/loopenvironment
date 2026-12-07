@@ -3,8 +3,8 @@
 [ADR 0015](../DECISIONS/0015-opaque-objectives-and-task-assessment.md) separates
 objective interpretation, authority, effect verification and assessment.
 The task record is `task-contract/1`. The bounded workspace profile exposes
-it over `workspace-task/2`. The application fixture assembles the same record
-from Registry acceptance, private session grants and independent reads.
+it over `workspace-task/2`. The desktop run service returns the same record
+over `desktop-run/1` with an operation timeline and optional artifact evidence.
 The Registry is the authenticated source of opaque objective text. Audit
 projections carry its identity and accepted revision to avoid redistributing
 objective text through operation grants.
@@ -120,13 +120,84 @@ Registry transition. A desktop action that already passed the Registry
 check may cross the later desktop dispatch fence. See the
 [race analysis](../labs/LOOPSHELL_V0_8_D2G1_REAL_MISSIONS.md#registry-revocation-and-desktop-dispatch).
 
-An independent desktop client still needs a provider-neutral start
-handle that binds the accepted objective, explicitly delegated profile
-and desktop principal. Work remains on durable run state, per-run
-supervision with polling or events, terminal result retrieval after
-exit, and a dispatch fence shared with Registry changes. The local
-runner provisions these bindings inside a disposable lab process.
-The durable workspace task supports its own admission and control flow.
+## desktop-run/1
+
+The D.2H profile serves `registry/1` and `desktop-run/1` over the
+existing newline-framed Unix JSON-RPC transport. Authenticate on every
+connection with `auth(credential)`. A wire envelope contains `jsonrpc`
+equal to `"2.0"`, `version`, an increasing integer `id`, `method`, and
+an exact `params` object. Frames are at most 8,192 bytes. IDs are
+32 lowercase hexadecimal characters. Revision and generation are
+positive integers bounded by 2⁵³−1.
+
+The owner pins an environment, private desktop and executor registration
+with four separately enrolled principals. The issuer can offer and
+admit objectives. The executor can accept an offer, invoke scoped
+tools and report an assessment. The supervisor can control the run.
+All four can use the read-only run projections. Observer credentials
+confer no desktop effect or administration grants. The profile's
+`operator_id` names the enrolled adapter configuration. RPC authorization
+uses the executor principal's credential.
+
+| Method | Exact parameters and result |
+| --- | --- |
+| `run.discover` | None. Returns the eligible profile, apps and scopes, budgets, execution policy, and typed tool descriptions. |
+| `run.admit` | `profile_id`, `objective_id`, `accepted_revision`, `request_id`. The issuer admits an objective previously accepted by the executor. Returns a run ID, lifecycle revision and generation. |
+| `run.start` | `run_id`, `expected_revision`, `request_id`. The issuer can start an automatic autonomous profile. A supervisor can start any enrolled profile. Starting a supervised profile leaves it paused. A supervisor's start supplies explicit approval for a manual profile. |
+| `run.pause`, `run.continue`, `run.step`, `run.cancel` | Same fields as start. Supervisor only. `step` authorizes one native submission. Scoped reads may precede it. An operation refused before submission leaves the step armed. |
+| `run.tool` | `run_id`, `generation`, `request_id`, `tool`, `arguments`. Executor only. Use the discovered schema. The broker injects session and lease fields internally. |
+| `run.status` | `run_id`. Returns current lifecycle state, revision, generation, expiry, prospective fence and pending mutation state. |
+| `run.effects` | `run_id`, zero-based `offset`. Returns up to eight operation receipts and the next offset if present. |
+| `run.report` | `run_id`, `expected_revision`, `request_id`, `assessment`. Executor only. When no mutation is pending, records a structured outcome and closes the run. |
+| `run.result` | `run_id`. Returns the terminal `task-contract/1` once pending work settles. Objective assessment and independent effects remain separately attributed. |
+
+Control revisions change with lifecycle transitions. A pause, continue
+or step rotates the run generation. The broker retires earlier desktop
+references before serving the new generation. Reacquire observations
+after resumption. Admitted and paused runs keep their application state
+while the same desktop stays live. Adapter execution can reconnect to
+an active generation without transferring ownership or resetting
+budgets. The broker renews short leases on demand within the original
+mission and grant window.
+
+An exact admission or control retry returns its historical receipt.
+Each mutation attempt deduplicates by request ID and request fingerprint.
+A changed payload on the same ID conflicts. If a submission outcome
+cannot be recovered, identical retries return its known durable result
+or an unavailable outcome. Neither retries nor a new generation replay
+an uncertain effect. Reads are repeatable and count against the tool
+budget. Run status is a distinct read operation. A completed lifecycle
+state records that reporting finished. The assessment outcome and owner
+criterion convey the actual task result.
+
+### Desktop submission fence
+
+The final Broker dispatch holds the desktop session lock and the same
+authority lock that serializes this profile's Registry commits and
+supervisor commands. It checks the accepted objective, executor,
+run generation, original expiry and actual operation grant after
+adapter preparation. It records the durable submission intent and
+holds the interlock through adapter submit. If pause, cancellation or
+revocation commits first, no later operation from the fenced generation
+reaches send. A control receipt can show `preparing` when a worker
+still has work before the fence. `submitted` means adapter send
+returned. The operation can confirm after the control receipt. The
+`confirmed_after_fence` receipt and `reconciliation=confirmed` status
+record that late confirmation. Unknown delivery or confirmation makes
+the run `reconciliation_required`. The service fences later mutations
+and retains evidence for explicit owner reconciliation.
+
+This guarantee requires the combined Registry/desktop profile and its
+private storage ownership. Separately deployed D.2G.1 paths still have
+the documented inter-service race. A process loss during the submission
+interval is classified conservatively even if the native application
+may have done nothing. Native cancellation and graphical takeover
+require their own delivery barriers. No in-session unknown-effect
+clearance is exposed by this milestone.
+
+Workspace tasks retain their own publication and audit contract. See
+the [D.2H runbook](../labs/LOOPSHELL_V0_8_D2H_DESKTOP_RUNS.md) for the
+host, independent client and real-model rehearsal.
 
 ## Reproduce
 

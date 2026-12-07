@@ -24,4 +24,5 @@ CATALOG = {
     'clocks': ApplicationSpec('/usr/bin/gnome-clocks', 'org.gnome.clocks'),
     'browser': ApplicationSpec('/usr/bin/firefox-esr', 'firefox-esr', profile='offline_fixture',
                                semantic_required=True, standalone=True),
+    'writer': ApplicationSpec('/usr/lib/libreoffice/program/oosplash', 'libreoffice-writer', profile='flat_odf'),
 }

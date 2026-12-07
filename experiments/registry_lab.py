@@ -31,10 +31,16 @@ class _Binding:
     verifier: bytes = field(repr=False)
 
 
+@dataclass(frozen=True)
+class _EnrolledPrincipal:
+    principal: str
+    verifier: bytes = field(repr=False)
+
+
 class _Access:
-    def __init__(self, broker, verifiers, clock):
+    def __init__(self, broker, verifiers, clock, *, lock=None):
         self._broker = broker
-        self._lock = Lock()
+        self._lock = Lock() if lock is None else lock
         self._legacy_digests = {bytes.fromhex(value)
                                 for value in broker.identities.manifest()['verifiers'].values()}
         self._digests = self._decode(verifiers)
@@ -100,10 +106,24 @@ class _Access:
                 raise ValueError('invalid_registry_verifier')
             self._digests[principal] = digest
 
-    def require(self, connection):
+    def require(self, connection, *, content=None):
         with self._lock:
             if self._bound_principal(connection) is None:
                 fail('denied')
+            if type(content) is str and len(content) <= 160 and self._contains_credential(content):
+                fail('invalid_params', -32602)
+
+    def _contains_credential(self, content):
+        digests = self._legacy_digests.union(self._digests.values(), self._retired_digests)
+        return contains_credential(content, digests)
+
+    def enrolled_principal(self, principal):
+        """Pin an explicitly provisioned principal for trusted profile checks."""
+        with self._lock:
+            digest = self._digests.get(principal)
+            if digest is None:
+                fail('denied')
+            return _EnrolledPrincipal(principal, digest)
 
     def _bound_principal(self, connection):
         binding = self._bindings.get(connection.id)
@@ -115,19 +135,20 @@ class _Access:
 
     def _verify(self, request):
         # RegistryPolicy owns the shared mutex here and through SQLite commit.
+        if type(request) is _EnrolledPrincipal:
+            return request.principal if self._digests.get(request.principal) is request.verifier else None
         principal = self._bound_principal(request.connection)
         if request.bound_principal is not None and request.bound_principal not in self._digests:
             return None
         if principal is not None and request.content is not None:
-            digests = self._legacy_digests.union(self._digests.values(), self._retired_digests)
-            if contains_credential(request.content, digests):
+            if self._contains_credential(request.content):
                 raise RegistryError(Error.INVALID_INPUT)
         return principal
 
 
 class _BoundRegistry(SQLiteRegistry):
     def _authenticate(self, request):
-        if type(request) is not RegistryRequest:
+        if type(request) not in (RegistryRequest, _EnrolledPrincipal):
             raise RegistryError(Error.DENIED)
         return self._authority.authenticate(request)
 
@@ -138,9 +159,11 @@ class RegistryLabBroker(DesktopBroker):
     _registry_type = _BoundRegistry
 
     def __init__(self, identities, adapters, uid, journal, *, verifiers, database,
-                 wall_clock, clock, create, ingress_policy=None, grant_clock=None, storage_check=None):
-        super().__init__(identities, adapters, uid, journal, clock=clock, ingress_policy=ingress_policy)
-        self.access = _Access(self, verifiers, clock if grant_clock is None else grant_clock)
+                 wall_clock, clock, create, ingress_policy=None, grant_clock=None, storage_check=None,
+                 authority_lock=None, **desktop_options):
+        super().__init__(identities, adapters, uid, journal, clock=clock, ingress_policy=ingress_policy,
+                         **desktop_options)
+        self.access = _Access(self, verifiers, clock if grant_clock is None else grant_clock, lock=authority_lock)
         self.registry = self._registry_type(database, self.access.policy, wall_clock=wall_clock,
                                             create=create, storage_check=storage_check)
         self.registry_rpc = RegistryRPC(self.registry, clock)

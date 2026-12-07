@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bounded Unix-socket broker and dispatch coordinator."""
 from collections import deque, OrderedDict
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 import select
 import secrets
@@ -248,6 +249,10 @@ class Broker:
             fail(result['reason'], -32006)
         return result
 
+    def submission(self, session, connection, operation, capability, target, deadline):
+        """Optionally interlock the final native submission with profile authority."""
+        return nullcontext(deadline)
+
     def dispatch(self, session, connection, params, prepare_method, argument, target,
                  capability, observation, handle=None, extra=()):
         with session.lock:
@@ -290,8 +295,6 @@ class Broker:
                         fail('stale_reference', -32002)
                     if operation_deadline is not None and self.clock() >= operation_deadline:
                         fail('operation_timeout', -32060)
-                    # Persist uncertainty before submitting any Desktop RPC.
-                    self.journal.mark(session.id, operation)
                     deadline = min(session.lease.expires, session.expires(principal, capability, target))
                     if observation:
                         deadline = min(deadline, session.expires(principal, observation, target))
@@ -301,12 +304,17 @@ class Broker:
                         deadline = min(deadline, handle.expires)
                     if operation_deadline is not None:
                         deadline = min(deadline, operation_deadline)
-                    if not connection.alive() or self.clock() >= deadline:
-                        self.journal.clear(session.id)
-                        fail('dispatch_fenced', -32002)
-                    sent = True
-                    # Worker receives a remaining budget independent of injected test clocks.
-                    adapter_call('send', time.monotonic() + max(0, deadline - self.clock()))
+                    with self.submission(session, connection, operation, capability, target, deadline) as deadline:
+                        if not connection.alive() or self.clock() >= deadline:
+                            fail('dispatch_fenced', -32002)
+                        # Persist uncertainty before submitting any Desktop RPC.
+                        self.journal.mark(session.id, operation)
+                        if not connection.alive() or self.clock() >= deadline:
+                            self.journal.clear(session.id)
+                            fail('dispatch_fenced', -32002)
+                        sent = True
+                        # Worker receives a remaining budget independent of injected test clocks.
+                        adapter_call('send', time.monotonic() + max(0, deadline - self.clock()))
                 state = adapter_call('confirm')
                 evidence = dict(source=adapter.source, state=state)
                 if len(encode(evidence)) > 4096:

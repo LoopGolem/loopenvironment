@@ -77,6 +77,9 @@ TOOLS = {
                            'session directory offset:i'),
     'workspace_read': Tool('workspace.read', 'Read an authorized workspace UTF-8 file.', 'session path'),
     'workspace_write': write('workspace.write', 'Write an authorized workspace UTF-8 file.', 'path text'),
+    'writer_read_text': Tool('writer.read_text', 'Read the correlated Writer document text.', 'session app'),
+    'writer_replace_text': write('writer.replace_text', 'Replace text in the enrolled Writer document.', 'app text'),
+    'writer_save': write('writer.save', 'Save the enrolled Writer document and verify the flat ODF file.', 'app'),
     'element_tree': Tool('element.tree', 'Read one page of scoped AT-SPI elements.', 'session ref offset:i depth:i'),
     'element_search': Tool('element.search', 'Search the scoped tree by native role, name or action.',
                            'session ref query offset:i'),
@@ -125,6 +128,9 @@ SCOPES = {
     'workspace.list_at': ('workspace.read',),
     'workspace.read': ('workspace.read',),
     'workspace.write': ('workspace.read', 'workspace.write'),
+    'writer.read_text': ('desktop.observe',),
+    'writer.replace_text': ('desktop.control', 'desktop.observe'),
+    'writer.save': ('desktop.control', 'desktop.observe'),
     'element.tree': ('desktop.observe',),
     'element.search': ('desktop.observe',),
     'element.summary': ('desktop.observe',),
@@ -185,9 +191,12 @@ def visible(method, grants, features):
     if method == 'app.open_directory':
         return 'app:files' in targets and 'workspace' in grants.get('workspace.read', ())
     if method == 'app.open_document':
-        return 'app:editor' in targets and 'workspace' in grants.get('workspace.read', ())
+        return bool({'app:editor', 'app:writer'} & targets) and 'workspace' in grants.get('workspace.read', ())
     if method == 'app.launch':
-        return any(scope.startswith('app:') and scope != 'app:browser' for scope in targets)
+        return any(scope.startswith('app:') and scope not in ('app:browser', 'app:writer') for scope in targets)
+    if method.startswith('writer.'):
+        return 'app:writer' in targets and (method != 'writer.save' or
+                                           'workspace' in grants.get('workspace.write', ()))
     return bool(targets)
 
 

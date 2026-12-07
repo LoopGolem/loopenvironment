@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: Apache-2.0
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+import os
+from pathlib import Path
+from secrets import token_hex, token_urlsafe
+from tempfile import TemporaryDirectory
+from threading import Event
+from time import time
+import unittest
+
+from experiments.desktop_runs import DesktopRunBroker, RunLedger, RunProfile, VERSION
+from experiments.registry_rpc import VERSION as REGISTRY
+from loopbridge.broker import Connection
+from loopbridge.identity import Identities
+from loopbridge.mission_runtime import MissionRuntime
+from loopbridge.protocol import Fault
+from loopbridge.service import Journal
+
+
+class Adapter:
+    source = 'controlled_fixture'
+
+    def __init__(self):
+        self.block = None
+        self.fail = None
+        self.reached = Event()
+        self.release = Event()
+        self.calls = []
+
+    def call(self, method, argument=None, *, timeout=None):
+        self.calls.append(method)
+        if method == self.block:
+            self.reached.set()
+            if not self.release.wait(4):
+                raise RuntimeError('test_stage_not_released')
+        if method == self.fail:
+            raise OSError('test_adapter_disconnected')
+        return {}
+
+
+class DesktopRuns(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.adapter = Adapter()
+        self.addCleanup(self.adapter.release.set)
+        roles = ('issuer', 'executor', 'supervisor', 'observer')
+        actors = {role: token_hex(16) for role in roles}
+        credentials = {role: token_urlsafe(32) for role in roles}
+        verifiers = {actors[role]: sha256(token.encode()).hexdigest() for role, token in credentials.items()}
+        self.profile = RunProfile(token_hex(16), token_hex(16), token_hex(16), operator_id=token_hex(16),
+                                  apps=('editor',), expires_unix=int(time()) + 600, workspace_write=True, **actors)
+        self.broker = DesktopRunBroker(Identities(), {'desktop': self.adapter}, os.getuid(), Journal(self.root),
+                                       profile=self.profile, runtime=MissionRuntime(120), verifiers=verifiers,
+                                       state=self.root, session_id='private', workspace=self.root)
+        self.connections = {role: Connection(os.getuid()) for role in roles}
+        for role in roles:
+            self.call(role, 'auth', credential=credentials[role])
+        executor = self.profile.executor_id
+        self.registry('issuer', 'executor.register', executor_id=executor, request_id=token_hex(16),
+                      bound_principal_id=self.profile.executor, label='Fixture')
+        self.registry('executor', 'executor.confirm', executor_id=executor, request_id=token_hex(16),
+                      expected_revision=1)
+        objective = token_hex(16)
+        self.registry('issuer', 'objective.create', executor_id=executor, request_id=token_hex(16),
+                      objective_id=objective, text='Exercise a bounded write.', ttl_seconds=120)
+        self.registry('issuer', 'objective.offer', objective_id=objective, request_id=token_hex(16),
+                      expected_revision=1)
+        self.registry('executor', 'objective.respond', objective_id=objective, request_id=token_hex(16),
+                      expected_revision=2, decision='accept')
+        self.admitted = self.call('issuer', 'run.admit', profile_id=self.profile.profile_id,
+                                  objective_id=objective, accepted_revision=3, request_id=token_hex(16))
+        self.started = self.control('issuer', 'start', self.admitted)
+
+    def call(self, role, method, **params):
+        return self.broker.handle_request(self.connections[role], VERSION, method, params)
+
+    def registry(self, role, method, **params):
+        return self.broker.handle_request(self.connections[role], REGISTRY, method, params)
+
+    def control(self, role, name, state, request_id=None):
+        return self.call(role, 'run.' + name, run_id=state['id'], expected_revision=state['revision'],
+                         request_id=request_id or token_hex(16))
+
+    def status(self):
+        return self.call('observer', 'run.status', run_id=self.started['id'])
+
+    def write(self, state, request_id):
+        return self.call('executor', 'run.tool', run_id=state['id'], generation=state['generation'],
+                         request_id=request_id, tool='workspace_write',
+                         arguments={'path': 'synthetic.txt', 'text': 'next'})
+
+    def test_pause_acknowledges_preparation_and_prevents_submission(self):
+        self.adapter.block = 'desktop.prepare'
+        request_id = token_hex(16)
+        with ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.write, self.started, request_id)
+            try:
+                self.assertTrue(self.adapter.reached.wait(2))
+                pause_id = token_hex(16)
+                pause = self.control('supervisor', 'pause', self.started, pause_id)
+                self.assertTrue(pause['new_mutations_fenced'])
+                self.assertEqual(pause['pending']['stage'], 'preparing')
+                self.assertEqual(self.control('supervisor', 'pause', self.started, pause_id), pause)
+                with self.assertRaisesRegex(Fault, 'denied'):
+                    self.control('observer', 'continue', pause)
+            finally:
+                self.adapter.release.set()
+            refused = pending.result(2)
+        self.assertEqual(refused, {'status': 'refused', 'reason': 'run_fenced'})
+        self.assertEqual(self.adapter.calls, ['desktop.prepare'])
+        self.assertEqual(self.write(self.started, request_id), refused)
+        with self.assertRaisesRegex(Fault, 'stale_generation'):
+            self.write(self.started, token_hex(16))
+        resumed = self.control('supervisor', 'continue', self.status())
+        self.assertEqual(self.write(resumed, token_hex(16))['status'], 'confirmed')
+
+    def test_cancel_after_send_retains_submitted_and_late_confirmed_effect(self):
+        self.adapter.block = 'confirm'
+        with ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.write, self.started, token_hex(16))
+            try:
+                self.assertTrue(self.adapter.reached.wait(2))
+                receipt = self.control('supervisor', 'cancel', self.started)
+                self.assertTrue(receipt['new_mutations_fenced'])
+                self.assertEqual(receipt['pending']['stage'], 'submitted')
+                self.assertEqual(receipt['reconciliation'], 'awaiting_confirmation')
+                with self.assertRaisesRegex(Fault, 'run_result_unavailable'):
+                    self.call('observer', 'run.result', run_id=receipt['id'])
+            finally:
+                self.adapter.release.set()
+            self.assertEqual(pending.result(2)['status'], 'confirmed')
+        result = self.call('observer', 'run.result', run_id=self.started['id'])
+        self.assertEqual(result['execution'], 'cancelled')
+        self.assertEqual(len(result['independently_verified_effects']), 1)
+        self.assertIsNone(result['objective_assessment'])
+        self.assertEqual(self.status()['reconciliation'], 'confirmed')
+
+    def test_registry_revoke_and_send_share_the_fence(self):
+        self.adapter.block = 'desktop.prepare'
+        with ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.write, self.started, token_hex(16))
+            try:
+                self.assertTrue(self.adapter.reached.wait(2))
+                receipt = self.registry('supervisor', 'executor.revoke', executor_id=self.profile.executor_id,
+                                        request_id=token_hex(16), expected_revision=2)
+                self.assertEqual(receipt['state'], 'revoked')
+                self.assertTrue(receipt['desktop_fence']['runs'][0]['new_mutations_fenced'])
+            finally:
+                self.adapter.release.set()
+            self.assertEqual(pending.result(2)['status'], 'refused')
+        self.assertNotIn('send', self.adapter.calls)
+        self.assertEqual(self.status()['state'], 'revoked')
+
+    def test_pause_waits_for_the_submission_claim(self):
+        self.adapter.block = 'send'
+        entering_pause = Event()
+
+        def pause():
+            entering_pause.set()
+            return self.control('supervisor', 'pause', self.started)
+
+        with ThreadPoolExecutor(2) as pool:
+            operation = pool.submit(self.write, self.started, token_hex(16))
+            try:
+                self.assertTrue(self.adapter.reached.wait(2))
+                control = pool.submit(pause)
+                self.assertTrue(entering_pause.wait(2))
+                with self.assertRaises(TimeoutError):
+                    control.result(.05)
+            finally:
+                self.adapter.release.set()
+            self.assertTrue(control.result(2)['new_mutations_fenced'])
+            self.assertEqual(operation.result(2)['status'], 'confirmed')
+
+    def test_uncertainty_is_retained_and_an_identical_request_never_replays(self):
+        self.adapter.fail = 'confirm'
+        request_id = token_hex(16)
+        first = self.write(self.started, request_id)
+        self.assertEqual(first['status'], 'unknown')
+        self.assertEqual(self.status()['reconciliation'], 'required')
+        self.assertEqual(self.write(self.started, request_id), first)
+        with self.assertRaisesRegex(Fault, 'invalid_run_state'):
+            self.control('supervisor', 'continue', self.status())
+        self.assertEqual(self.adapter.calls, ['desktop.prepare', 'send', 'confirm'])
+
+    def test_restart_classifies_durable_submission_as_uncertain(self):
+        run = self.broker.ledger.runs[self.started['id']]
+        run['pending'] = dict(stage='submission_started', operation=token_hex(16), tool='workspace_write',
+                              request_id=token_hex(16))
+        self.broker.ledger.save()
+        recovered = RunLedger(self.root, self.broker.ledger.profile).runs[run['id']]
+        self.assertEqual(recovered['state'], 'reconciliation_required')
+        self.assertEqual(recovered['effects'][0]['state'], 'uncertain')
+        self.assertIsNone(recovered['pending'])
+
+    def test_restart_resolves_a_cancelled_preparation_without_an_effect(self):
+        run = self.broker.ledger.runs[self.started['id']]
+        request_id = token_hex(16)
+        run['state'] = 'cancelled'
+        run['pending'] = dict(stage='preparing', operation=None, tool='workspace_write', request_id=request_id)
+        run['mutations'][request_id] = ['fingerprint', None]
+        self.broker.ledger.save()
+        recovered = RunLedger(self.root, self.broker.ledger.profile).runs[run['id']]
+        self.assertEqual(recovered['state'], 'cancelled')
+        self.assertEqual(recovered['effects'], [])
+        self.assertIsNone(recovered['pending'])
+        self.assertEqual(recovered['mutations'][request_id][1]['reason'], 'interrupted_before_submission')

@@ -165,7 +165,7 @@ def serve(root, identities, mode, workspace=None, *, watch_adapter=False, presen
             from .catalog import CATALOG
             from .desktop_broker import DesktopBroker
             from .teaching import AnnotationStore
-            broker_class, session, catalog = DesktopBroker, DESKTOP_SESSION, CATALOG
+            broker_class, session, catalog = DesktopBroker, DESKTOP_SESSION, CATALOG.keys() - {'writer'}
             broker_options['annotation_store'] = AnnotationStore((session_state or root) / 'annotations.sqlite3')
             broker_options['presentation'] = presentation
         else:
