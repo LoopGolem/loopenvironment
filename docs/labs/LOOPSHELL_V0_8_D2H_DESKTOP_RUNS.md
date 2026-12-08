@@ -1,5 +1,12 @@
 # V0.8-D.2H — Generic desktop runs and supervision
 
+Integration II adds owner-seeded source files, manifest delivery and
+durable operator report retries to the
+[desktop run contract](../design/LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md#desktop-run1).
+The deterministic Editor and Writer commands below remain the native
+application reproducers. The real Integration II Writer save was
+verified from the retained flat OpenDocument output.
+
 The lab starts on `efab837`, the merged revision of PR #50. Its
 provider-neutral direction and real A–C evidence remain in the
 [D.2G.1 runbook](LOOPSHELL_V0_8_D2G1_REAL_MISSIONS.md). D.2H uses a new

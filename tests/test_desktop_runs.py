@@ -42,6 +42,9 @@ class Adapter:
 
 class DesktopRuns(unittest.TestCase):
     def setUp(self):
+        self.enroll(artifact='synthetic.txt', artifact_delivery=True)
+
+    def enroll(self, **delivery):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
@@ -53,7 +56,7 @@ class DesktopRuns(unittest.TestCase):
         verifiers = {actors[role]: sha256(token.encode()).hexdigest() for role, token in credentials.items()}
         self.profile = RunProfile(token_hex(16), token_hex(16), token_hex(16), operator_id=token_hex(16),
                                   apps=('editor',), expires_unix=int(time()) + 600, workspace_write=True,
-                                  artifact='synthetic.txt', artifact_delivery=True, **actors)
+                                  **delivery, **actors)
         self.broker = DesktopRunBroker(Identities(), {'desktop': self.adapter}, os.getuid(), Journal(self.root),
                                        profile=self.profile, runtime=MissionRuntime(120), verifiers=verifiers,
                                        state=self.root, session_id='private', workspace=self.root)
@@ -93,6 +96,44 @@ class DesktopRuns(unittest.TestCase):
         return self.call('executor', 'run.tool', run_id=state['id'], generation=state['generation'],
                          request_id=request_id, tool='workspace_write',
                          arguments={'path': 'synthetic.txt', 'text': 'next'})
+
+    def test_manifest_retains_exact_outputs_without_expected_digest(self):
+        self.enroll(artifact_manifest=('summary.txt', 'data.json', 'oversize.txt', 'missing.txt'))
+        report = b'result' * 12500
+        (self.root / 'summary.txt').write_bytes(report)
+        (self.root / 'data.json').write_bytes(b'{}')
+        (self.root / 'oversize.txt').write_bytes(b'X' * 62000)
+        (self.root / 'source.csv').write_bytes(b'input')
+        with self.assertRaisesRegex(Fault, 'artifact_outside_manifest'):
+            self.call('executor', 'run.tool', run_id=self.started['id'], generation=self.started['generation'],
+                      request_id=token_hex(16), tool='workspace_write', arguments={'path': 'source.csv', 'text': 'other'})
+        with self.assertRaisesRegex(Fault, 'artifact_outside_manifest'):
+            self.call('executor', 'run.tool', run_id=self.started['id'], generation=self.started['generation'],
+                      request_id=token_hex(16), tool='app_open_document',
+                      arguments={'app': 'editor', 'document': 'source.csv'})
+        ident = self.started['id']
+        self.call('executor', 'run.report', run_id=ident, expected_revision=self.started['revision'],
+                  request_id=token_hex(16), assessment={'outcome': 'completed'})
+        rows = self.call('observer', 'run.artifacts', run_id=ident)['items']
+        self.assertEqual([row['status'] for row in rows], ['verified', 'verified', 'byte_limit', 'missing'])
+        self.assertEqual(rows[0]['sha256'], sha256(report).hexdigest())
+        (self.root / 'summary.txt').unlink()
+        received = b''
+        offset = 0
+        while offset is not None:
+            chunk = self.call('observer', 'run.artifact.read', run_id=ident, index=0, offset=offset)
+            self.assertEqual(chunk['sha256'], rows[0]['sha256'])
+            received += b64decode(chunk['data'])
+            offset = chunk['next']
+        self.assertEqual(report, received)
+        with self.assertRaisesRegex(Fault, 'denied'):
+            self.call('executor', 'run.artifact.read', run_id=ident, index=0, offset=0)
+        with self.assertRaisesRegex(Fault, 'invalid_params'):
+            self.call('observer', 'run.artifact.read', run_id=ident, index=0, offset=0, path='source.csv')
+        result = self.call('observer', 'run.result', run_id=ident)
+        self.assertEqual(result['criteria'], [])
+        self.assertEqual(result['objective_assessment']['kind'], 'operator_reported')
+        self.assertEqual(len(result['independently_verified_effects']), 2)
 
     def test_pause_acknowledges_preparation_and_prevents_submission(self):
         self.adapter.block = 'desktop.prepare'

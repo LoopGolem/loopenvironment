@@ -122,7 +122,7 @@ def demonstrate(clients):
 
 
 WRITER_ARTIFACT = 'document.fodt'
-WRITER_TEXT = 'Writer saved this scoped paragraph.'
+WRITER_TEXT = 'Writer saved a scoped document.  It preserved spaces.\n\nThe next line survived native save.'
 
 
 def demonstrate_writer(clients, workspace):
@@ -132,7 +132,7 @@ def demonstrate_writer(clients, workspace):
             '<office:body><office:text><text:p>Original paragraph.</text:p></office:text></office:body>'
             '</office:document>')
     author, operator, observer = clients['issuer'], clients['executor'], clients['observer']
-    run = author.control('start', admit(clients, 'Replace the enrolled Writer paragraph and save the document.'))
+    run = author.control('start', admit(clients, 'Replace the enrolled Writer document text and save it.'))
     confirmed(operator, run, 'workspace_write', path=WRITER_ARTIFACT, text=seed)
     confirmed(operator, run, 'app_open_document', app='writer', document=WRITER_ARTIFACT)
     assert operator.tool(run, 'writer_read_text', app='writer')['text'] == 'Original paragraph.'

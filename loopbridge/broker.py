@@ -340,6 +340,10 @@ class Broker:
             if not sent and not self.journal.blocked(session.id):
                 result.update(status='refused', reason=getattr(error, 'reason',
                               'target_unavailable_or_changed'))
+            elif sent and getattr(error, 'reason', None) in (
+                    'application_exited_during_launch', 'application_readiness_unavailable',
+                    'window_not_found', 'semantic_not_ready', 'editor_document_changed', 'process_identity_changed'):
+                result['reason'] = error.reason
         finally:
             with session.lock:
                 session.pending = None

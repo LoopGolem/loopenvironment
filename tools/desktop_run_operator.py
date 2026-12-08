@@ -29,6 +29,18 @@ def accept_offer(operator, executor_id):
                   request_id=request, decision='accept')
 
 
+def submit_assessment(client, intent):
+    try:
+        client.call('run.report', **intent)
+        return 'reported'
+    except Fault as error:
+        if error.message not in ('stale_revision', 'invalid_run_state', 'run_expired', 'objective_expired'):
+            raise
+        return error.message
+    except (OSError, EOFError, AssertionError):
+        return 'report_transport_interrupted'
+
+
 def activate(operator, monitor, run, profile, state, adapter, seconds):
     objective = operator.call('objective.status', objective_id=run['objective_id'])
     if (objective['state'] != 'accepted' or objective['id'] != run['objective_id']
@@ -38,6 +50,10 @@ def activate(operator, monitor, run, profile, state, adapter, seconds):
     if remaining <= 0:
         return None
     claim = state / f"{profile['id']}-{run['id']}-{run['generation']}.turn"
+    report_path = claim.with_suffix('.report')
+    if report_path.exists():
+        intent = json.loads(read_private(report_path))
+        return dict(run_id=run['id'], generation=run['generation'], report=submit_assessment(monitor, intent))
     if claim.exists():
         return dict(run_id=run['id'], generation=run['generation'], stopped='generation_already_claimed')
     # This local durable claim prevents restarting an ambiguous model turn in the same generation.
@@ -75,19 +91,16 @@ def activate(operator, monitor, run, profile, state, adapter, seconds):
     finally:
         done.set()
         watcher.join()
-    current = monitor.call('run.status', run_id=run['id'])
     assessment = outcome['assessment']
-    # A replaced generation owns its own fresh observations and future assessment.
-    if (not context.cancelled.is_set() and current['state'] == 'running'
-            and current['generation'] == run['generation'] and current['pending'] is None
-            and assessment['outcome'] not in ('uncertain', 'cancelled')):
-        try:
-            operator.call('run.report', run_id=run['id'], expected_revision=run['revision'],
-                          request_id=token_hex(16), assessment=assessment)
-        except Fault as error:
-            if error.message not in ('stale_revision', 'invalid_run_state', 'run_expired', 'objective_expired'):
-                raise
-    return dict(run_id=run['id'], generation=run['generation'], operator=outcome, stopped=stop_reason)
+    # Prepare the exact reporting request before transport. Revision ordering and pending checks
+    # belong to the broker. A provider deadline can still yield a report within the run lifetime.
+    report = None
+    if run['state'] == 'running' and assessment['outcome'] not in ('uncertain', 'cancelled'):
+        intent = dict(run_id=run['id'], expected_revision=run['revision'],
+                      request_id=token_hex(16), assessment=assessment)
+        Journal(state).write(report_path, json.dumps(intent))
+        report = submit_assessment(monitor, intent)
+    return dict(run_id=run['id'], generation=run['generation'], operator=outcome, stopped=stop_reason, report=report)
 
 
 def serve(operator, monitor, profile, state, adapter, seconds, wait_seconds, run_id=None):
@@ -111,6 +124,9 @@ def serve(operator, monitor, profile, state, adapter, seconds, wait_seconds, run
                     result = activate(operator, monitor, current, profile, state, adapter, seconds)
                     if result is not None:
                         print(json.dumps(dict(event='operator_turn', **result)), flush=True)
+                        if result.get('report') == 'report_transport_interrupted':
+                            generation = None
+                            sleep(1)
             sleep(.2)
     return 1
 
