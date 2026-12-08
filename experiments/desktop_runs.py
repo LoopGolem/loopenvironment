@@ -81,6 +81,7 @@ class RunProfile:
     call_limit: int = 100
     artifact_delivery: bool = False
     artifact_manifest: tuple = ()
+    source_manifest: dict | None = None
 
     def __post_init__(self):
         ids = (self.profile_id, self.environment_id, self.executor_id, self.executor, self.issuer,
@@ -104,6 +105,12 @@ class RunProfile:
             Workspace.components(subject)
         if len(set(manifest)) != len(manifest):
             raise ValueError('duplicate_run_artifact')
+        sources = self.source_manifest
+        if sources is not None and (
+                type(sources) is not dict or not 1 <= len(sources) <= 8 or not manifest
+                or any(type(name) is not str or len(Workspace.components(name)) != 1
+                       or name in manifest or not valid_digest(digest) for name, digest in sources.items())):
+            raise ValueError('invalid_source_manifest')
         if self.expected_digest is not None and (not self.artifact or not valid_digest(self.expected_digest)):
             raise ValueError('invalid_run_criterion')
         object.__setattr__(self, 'apps', tuple(self.apps))
@@ -214,6 +221,8 @@ class DesktopRunBroker(RegistryLabBroker):
             del pinned_profile['artifact_delivery']  # Retain the D.2H profile pin for existing stores.
         if not profile.artifact_manifest:
             del pinned_profile['artifact_manifest']
+        if profile.source_manifest is None:
+            del pinned_profile['source_manifest']
         pin = signature('desktop_run_profile', [pinned_profile, asdict(runtime), verifiers])
         self.ledger = RunLedger(state, pin)
         self.session = self.sessions[DESKTOP_SESSION]
@@ -274,7 +283,10 @@ class DesktopRunBroker(RegistryLabBroker):
 
     @staticmethod
     def validate(method, params):
-        if params.keys() != SCHEMA[method]:
+        expected = SCHEMA[method]
+        if method == 'run.admit' and params.get('supervision') == 'supervised':
+            expected = expected | {'supervision'}
+        if params.keys() != expected:
             fail('invalid_params', -32602)
         for key, value in params.items():
             if key.endswith('_id') and not _matches(OPAQUE_ID, value):
@@ -318,7 +330,9 @@ class DesktopRunBroker(RegistryLabBroker):
                                                      tools=tools) | (dict(
                                                          artifact_manifest=profile.artifact_manifest,
                                                          artifact_byte_limit=MAX_MANIFEST_BYTES)
-                                                         if profile.artifact_manifest else {})])
+                                                         if profile.artifact_manifest else {}) | (dict(
+                                                             source_manifest=profile.source_manifest)
+                                                             if profile.source_manifest is not None else {})])
 
     def status(self, run):
         pending = run['pending']
@@ -399,7 +413,7 @@ class DesktopRunBroker(RegistryLabBroker):
             allowed = actor == profile.executor
         elif method == 'run.start':
             allowed = actor == profile.supervisor or (actor == profile.issuer and profile.approval == 'automatic'
-                                                       and profile.supervision == 'autonomous')
+                                                       and run['delegation']['supervision'] == 'autonomous')
         else:
             allowed = actor == profile.supervisor
         if not allowed:
@@ -436,9 +450,11 @@ class DesktopRunBroker(RegistryLabBroker):
                    admission=params['request_id'], admission_signature=signature('run.admit', params),
                    commands={}, mutations={}, effects=[], pending=None, report=None, artifact=None,
                    delegation=dict(profile_id=profile.profile_id, capabilities=self.scopes,
-                                   approval=profile.approval, supervision=profile.supervision,
+                                   approval=profile.approval, supervision=params.get('supervision', profile.supervision),
                                    operator_id=profile.operator_id, runtime=asdict(self.runtime),
                                    call_limit=profile.call_limit, session_id=self.session_id))
+        if profile.source_manifest is not None:
+            run['delegation']['source_manifest'] = profile.source_manifest
         self.deadlines[ident] = self.clock() + expires - now
         self.ledger.runs[ident] = run
         self.ledger.save()
@@ -458,7 +474,7 @@ class DesktopRunBroker(RegistryLabBroker):
         state, pending = run['state'], run['pending']
         if method == 'run.start' and state == 'admitted':
             self.live_binding(run['objective_id'], run['accepted_revision'])
-            next_state = 'running' if self.profile.supervision == 'autonomous' else 'paused'
+            next_state = 'running' if run['delegation']['supervision'] == 'autonomous' else 'paused'
         elif method == 'run.pause' and state in ACTIVE:
             next_state = 'paused'
         elif method in ('run.continue', 'run.step') and state == 'paused' and pending is None:
