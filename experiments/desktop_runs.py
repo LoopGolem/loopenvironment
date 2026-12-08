@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Owner-provisioned desktop runs with one Registry and submission interlock."""
 from contextlib import contextmanager
+from base64 import b64encode, b64decode
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
@@ -30,6 +31,8 @@ MAX_CALLS = 256
 MAX_CONTROLS = 32
 MAX_MUTATIONS = 32
 MAX_STORE_BYTES = 2 * 1024 * 1024
+MAX_ARTIFACT_BYTES = 65536
+ARTIFACT_CHUNK_BYTES = 2048
 TERMINAL = {'completed', 'cancelled', 'revoked', 'expired', 'interrupted', 'reconciliation_required'}
 ACTIVE = {'running', 'stepping'}
 EXECUTION_TOOLS = (
@@ -42,9 +45,11 @@ EXECUTION_TOOLS = (
 )
 SCHEMA = {
     'run.discover': set(),
+    'run.current': set(),
     'run.admit': {'profile_id', 'objective_id', 'accepted_revision', 'request_id'},
     'run.status': {'run_id'}, 'run.result': {'run_id'},
     'run.effects': {'run_id', 'offset'},
+    'run.artifact': {'run_id', 'offset'},
     'run.tool': {'run_id', 'generation', 'request_id', 'tool', 'arguments'},
     'run.report': {'run_id', 'expected_revision', 'request_id', 'assessment'},
 }
@@ -70,6 +75,7 @@ class RunProfile:
     artifact: str | None = None
     expected_digest: str | None = None
     call_limit: int = 100
+    artifact_delivery: bool = False
 
     def __post_init__(self):
         ids = (self.profile_id, self.environment_id, self.executor_id, self.executor, self.issuer,
@@ -80,7 +86,8 @@ class RunProfile:
                 or len(set(self.apps)) != len(self.apps) or type(self.expires_unix) is not int
                 or not 0 < self.expires_unix < 2**53 or self.approval not in ('automatic', 'manual')
                 or self.supervision not in ('autonomous', 'supervised') or type(self.workspace_write) is not bool
-                or type(self.call_limit) is not int or not 1 <= self.call_limit <= MAX_CALLS):
+                or type(self.call_limit) is not int or not 1 <= self.call_limit <= MAX_CALLS
+                or type(self.artifact_delivery) is not bool or (self.artifact_delivery and self.artifact is None)):
             raise ValueError('invalid_run_profile')
         if self.artifact is not None:
             if type(self.artifact) is not str or len(self.artifact) > 128:
@@ -190,7 +197,10 @@ class DesktopRunBroker(RegistryLabBroker):
                 (profile.supervisor, (Permission.MANAGE_EXECUTOR, Permission.READ_EXECUTOR))):
             for permission in permissions:
                 self.access.policy.grant(principal, permission, profile.executor_id, expires_at=profile.expires_unix)
-        pin = signature('desktop_run_profile', [asdict(profile), asdict(runtime), verifiers])
+        pinned_profile = asdict(profile)
+        if not profile.artifact_delivery:
+            del pinned_profile['artifact_delivery']  # Retain the D.2H profile pin for existing stores.
+        pin = signature('desktop_run_profile', [pinned_profile, asdict(runtime), verifiers])
         self.ledger = RunLedger(state, pin)
         self.session = self.sessions[DESKTOP_SESSION]
         ttl = min(runtime.mission_seconds + 60, profile.expires_unix - wall_clock())
@@ -290,6 +300,7 @@ class DesktopRunBroker(RegistryLabBroker):
                                                      delegation=self.scopes, approval=profile.approval,
                                                      supervision=profile.supervision, runtime=asdict(self.runtime),
                                                      call_limit=profile.call_limit, artifact=profile.artifact,
+                                                     artifact_delivery=profile.artifact_delivery,
                                                      tools=tools)])
 
     def status(self, run):
@@ -330,6 +341,12 @@ class DesktopRunBroker(RegistryLabBroker):
             return self.discover()
         if method == 'run.admit':
             return self.admit(actor, params)
+        if method == 'run.current':
+            for run in reversed(self.ledger.runs.values()):
+                self.expire(run)
+                if run['state'] not in TERMINAL or run['pending']:
+                    return dict(run=self.status(run))
+            return dict(run=None)
         run = self.ledger.runs.get(params['run_id'])
         if run is None:
             fail('denied')
@@ -340,6 +357,10 @@ class DesktopRunBroker(RegistryLabBroker):
             offset = params['offset']
             return dict(items=run['effects'][offset:offset + 8],
                         next=offset + 8 if len(run['effects']) > offset + 8 else None)
+        if method == 'run.artifact':
+            if actor != profile.observer or not profile.artifact_delivery:
+                fail('denied')
+            return self.artifact_chunk(run, params['offset'])
         if method == 'run.result':
             if run['state'] not in TERMINAL or run['pending']:
                 fail('run_result_unavailable', -32043)
@@ -424,7 +445,7 @@ class DesktopRunBroker(RegistryLabBroker):
             if report.proposed_digest is not None:
                 fail('invalid_assessment', -32602)
             run['report'] = asdict(report)
-            run['artifact'] = self.artifact_evidence()
+            run['artifact'], run['artifact_bytes'] = self.artifact_evidence()
             next_state = 'completed'
         else:
             fail('invalid_run_state', -32043)
@@ -437,7 +458,7 @@ class DesktopRunBroker(RegistryLabBroker):
     def artifact_evidence(self):
         artifact = self.profile.artifact
         if artifact is None:
-            return None
+            return None, None
         try:
             workspace = Workspace(self.workspace_path)
             try:
@@ -445,9 +466,25 @@ class DesktopRunBroker(RegistryLabBroker):
             finally:
                 workspace.close()
         except (OSError, ValueError):
-            return None
-        return dict(subject=artifact, size=len(content), sha256=sha256(content).hexdigest(),
-                    verifier='trusted_workspace_read_after_mediated_dispatch')
+            return None, None
+        evidence = dict(subject=artifact, size=len(content), sha256=sha256(content).hexdigest(),
+                        verifier='trusted_workspace_read_after_mediated_dispatch')
+        retained = (b64encode(content).decode('ascii')
+                    if self.profile.artifact_delivery and len(content) <= MAX_ARTIFACT_BYTES else None)
+        return evidence, retained
+
+    @staticmethod
+    def artifact_chunk(run, offset):
+        encoded = run.get('artifact_bytes')
+        if run['state'] != 'completed' or run['pending'] or encoded is None:
+            fail('run_artifact_unavailable', -32043)
+        evidence = run['artifact']
+        if offset > evidence['size'] or (offset == evidence['size'] and offset != 0):
+            fail('invalid_params', -32602)
+        chunk = b64decode(encoded, validate=True)[offset:offset + ARTIFACT_CHUNK_BYTES]
+        end = offset + len(chunk)
+        return dict(**evidence, offset=offset, data=b64encode(chunk).decode('ascii'),
+                    next=end if end < evidence['size'] else None)
 
     def result(self, run):
         profile = self.profile

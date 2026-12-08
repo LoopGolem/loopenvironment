@@ -91,6 +91,31 @@ at capacity. Keep the state directory for audit when provisioning a
 fresh profile. This is an opt-in local same-UID service. Deployment under
 a distinct service identity retains its own qualification gates.
 
+## External operator activation
+
+Run the trusted host as above. Enroll and confirm the executor through
+`registry/1` before starting the operator. The operator holds only its
+own LoopBridge executor credential. The external submitter uses the
+issuer role and the observer retrieves results.
+
+```sh
+python3 -B -m tools.desktop_run_operator \
+  --endpoint "$bridge_socket" --credential-file "$executor_credential_file" \
+  --state "$private_operator_state" --adapter codex \
+  --auth-file "$operator_profile/auth.json" --model gpt-6.2-sol
+```
+
+The same entry point accepts the deterministic adapter for bounded lab
+objectives of the form `Write exactly this text to the enrolled artifact: <text>`.
+The operator accepts the offered objective and waits for the issuer to
+admit and start the run. It stops the local provider turn on pause or
+generation change. The next authorized generation has a fresh turn
+and fresh observations of the retained desktop. To reattach an operator
+to a known run, supply `--run-id` and reuse the same private operator
+state. The durable generation claim prevents blind repeats after an
+ambiguous turn. The co-located broker still fences native submission
+independently of provider or operator-process liveness.
+
 ## Writer and Calc
 
 Writer runs only when the trusted host enrolls `writer` and mounts the

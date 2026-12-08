@@ -142,6 +142,7 @@ uses the executor principal's credential.
 | Method | Exact parameters and result |
 | --- | --- |
 | `run.discover` | None. Returns the eligible profile, apps and scopes, budgets, execution policy, and typed tool descriptions. |
+| `run.current` | None. Returns `{"run": ...}` with the current unsettled run visible to the enrolled profile, or `null` in that field. An operator uses it to attach after start or reconnect. |
 | `run.admit` | `profile_id`, `objective_id`, `accepted_revision`, `request_id`. The issuer admits an objective previously accepted by the executor. Returns a run ID, lifecycle revision and generation. |
 | `run.start` | `run_id`, `expected_revision`, `request_id`. The issuer can start an automatic autonomous profile. A supervisor can start any enrolled profile. Starting a supervised profile leaves it paused. A supervisor's start supplies explicit approval for a manual profile. |
 | `run.pause`, `run.continue`, `run.step`, `run.cancel` | Same fields as start. Supervisor only. `step` authorizes one native submission. Scoped reads may precede it. An operation refused before submission leaves the step armed. |
@@ -150,6 +151,28 @@ uses the executor principal's credential.
 | `run.effects` | `run_id`, zero-based `offset`. Returns up to eight operation receipts and the next offset if present. |
 | `run.report` | `run_id`, `expected_revision`, `request_id`, `assessment`. Executor only. When no mutation is pending, records a structured outcome and closes the run. |
 | `run.result` | `run_id`. Returns the terminal `task-contract/1` once pending work settles. Objective assessment and independent effects remain separately attributed. |
+| `run.artifact` | `run_id`, byte `offset`. Observer only on a profile with explicit artifact delivery. Returns the enrolled subject, size, SHA-256, verification provenance, Base64 `data`, and the next byte offset or null. |
+
+An owner can enable `artifact_delivery` for one exact relative artifact
+path. The broker snapshots at most 65,536 bytes from that path during
+terminal reporting and stores those exact bytes alongside the
+independently computed digest. The observer reads chunks of up to 2,048
+bytes. Every chunk repeats the identity and digest. Client verification
+rehashes the complete byte stream before retaining it. Delivery has no
+caller-supplied filesystem path. Larger artifacts can retain digest
+evidence without retained bytes. History and the delivery feature
+survive service and workspace shutdown.
+
+`run.start` admits the active lifecycle generation. A separately
+enrolled operator process can discover the profile, accept an offer
+through `registry/1` and attach to the active handle. Operator adapters
+use the same tool protocol and report their assessment as the executor.
+The experimental Codex adapter keeps provider login material and the
+LoopBridge executor credential outside the orchestration client. It
+records a local claim before starting a provider turn. A restarted
+operator requires a fresh authorized generation if a previous turn
+ended ambiguously. Pause keeps the desktop state. Continuation opens a
+fresh provider turn with fresh observations.
 
 Control revisions change with lifecycle transitions. A pause, continue
 or step rotates the run generation. The broker retires earlier desktop
