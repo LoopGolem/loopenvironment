@@ -59,17 +59,22 @@ def document_text(data, *, seed=False):
         pieces = [paragraph.text or '']
         paragraph_length = len(pieces[0])
         for child in paragraph:
-            value = child.get(f'{{{TEXT}}}c', '1')
-            if (child.tag != f'{{{TEXT}}}s' or len(child) or child.text
-                    or child.attrib.keys() - {f'{{{TEXT}}}c'} or len(value) > 4 or not value.isascii()
-                    or not value.isdecimal() or not 1 <= int(value) <= MAX_TEXT):
+            if len(child) or child.text:
                 raise ValueError('writer_paragraph_unsupported')
-            count = int(value)
+            if child.tag == f'{{{TEXT}}}line-break' and not child.attrib:
+                whitespace = '\n'
+            elif child.tag == f'{{{TEXT}}}s' and child.attrib.keys() <= {f'{{{TEXT}}}c'}:
+                value = child.get(f'{{{TEXT}}}c', '1')
+                if len(value) > 4 or not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= MAX_TEXT:
+                    raise ValueError('writer_paragraph_unsupported')
+                whitespace = ' ' * int(value)
+            else:
+                raise ValueError('writer_paragraph_unsupported')
             tail = child.tail or ''
-            paragraph_length += count + len(tail)
+            paragraph_length += len(whitespace) + len(tail)
             if paragraph_length > MAX_TEXT:
                 raise ValueError('writer_text_limit')
-            pieces.extend((' ' * count, tail))
+            pieces.extend((whitespace, tail))
         total += paragraph_length + bool(result)
         if total > MAX_TEXT:
             raise ValueError('writer_text_limit')
