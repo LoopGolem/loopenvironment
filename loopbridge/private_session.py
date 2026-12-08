@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Owner-mediated local lifecycle for disposable Wayland desktops."""
 from contextlib import ExitStack, contextmanager, suppress
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -124,6 +125,11 @@ class Instance:
             raise ValueError('desktop_run_requires_offline_disposable_profile')
         if run_seed is not None and run_profile is None:
             raise ValueError('seed_requires_desktop_run_profile')
+        if run_profile is not None and (sources := run_profile[1]['profile'].get('source_manifest')) is not None:
+            if (run_seed is None or not isinstance(sources, dict) or
+                    any(name not in run_seed or sha256(run_seed[name].encode()).hexdigest() != digest
+                        for name, digest in sources.items())):
+                raise ValueError('desktop_source_manifest_mismatch')
         self.mission_runtime = mission_runtime
         self.run_profile = run_profile
         self.id = secrets.token_hex(8)

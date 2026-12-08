@@ -143,7 +143,7 @@ uses the executor principal's credential.
 | --- | --- |
 | `run.discover` | None. Returns the eligible profile, apps and scopes, budgets, execution policy, and typed tool descriptions. |
 | `run.current` | None. Returns `{"run": ...}` with the current unsettled run visible to the enrolled profile, or `null` in that field. An operator uses it to attach after start or reconnect. |
-| `run.admit` | `profile_id`, `objective_id`, `accepted_revision`, `request_id`. The issuer admits an objective previously accepted by the executor. Returns a run ID, lifecycle revision and generation. |
+| `run.admit` | `profile_id`, `objective_id`, `accepted_revision`, `request_id`. The issuer admits an objective previously accepted by the executor. Optional `supervision: "supervised"` requires the stricter run policy and is part of the idempotency fingerprint. Returns a run ID, lifecycle revision and generation. |
 | `run.start` | `run_id`, `expected_revision`, `request_id`. The issuer can start an automatic autonomous profile. A supervisor can start any enrolled profile. Starting a supervised profile leaves it paused. A supervisor's start supplies explicit approval for a manual profile. |
 | `run.pause`, `run.continue`, `run.step`, `run.cancel` | Same fields as start. Supervisor only. `step` authorizes one native submission. Scoped reads may precede it. An operation refused before submission leaves the step armed. |
 | `run.tool` | `run_id`, `generation`, `request_id`, `tool`, `arguments`. Executor only. Use the discovered schema. The broker injects session and lease fields internally. |
@@ -175,6 +175,14 @@ The trusted host can accept an explicit `--seed` JSON map of up to eight
 flat UTF-8 workspace files before desktop startup. Each seed entry uses
 the existing mediated text size limit. Owner provisioning happens
 before runtime credentials can reach the desktop service.
+
+Manifest profiles may also enroll a `source_manifest` of up to eight
+flat source subjects and lowercase SHA-256 digests. The desktop host
+checks them against the exact seed bytes before starting the desktop.
+Sources and writable artifact subjects must be disjoint. Discovery
+and the run's terminal delegation carry these pinned identities. A
+reviewer compares its original input bytes to this record. Semantic
+judgments stay outside LoopBridge.
 
 The broker snapshots the outputs in manifest order when it records
 a terminal operator report. Each row records one of `verified`,
@@ -208,6 +216,12 @@ Once pending work settles, an authorized pause and continuation can
 rotate the generation for a fresh provider turn. A run marked
 `reconciliation_required` stays fenced. Pause keeps the desktop state
 and continuation requires fresh observations.
+
+Only a supervisor can start a run that selected supervised admission.
+Start leaves the run paused and confirms that new mutations are fenced.
+Continue or Step requires an explicit current run revision. An issuer's
+choice at admission can require supervision under an autonomous owner
+profile. The owner profile can independently require supervision.
 
 Control revisions change with lifecycle transitions. A pause, continue
 or step rotates the run generation. The broker retires earlier desktop

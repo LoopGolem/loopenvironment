@@ -134,6 +134,8 @@ def serve(operator, monitor, profile, state, adapter, seconds, wait_seconds, run
 def deterministic_turn(root, operator, run, objective, profile, context):
     prefix = 'Write exactly this text to the enrolled artifact: '
     artifact = profile['artifact']
+    if artifact is None and len(profile.get('artifact_manifest', ())) == 1:
+        artifact, = profile['artifact_manifest']
     if not objective.startswith(prefix) or not artifact:
         return dict(assessment=dict(outcome='clarification_required', reason='deterministic_objective_unsupported'))
     started = monotonic()

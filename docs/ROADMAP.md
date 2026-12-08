@@ -218,6 +218,12 @@ defines delivery and report recovery. Calc cell operations and the
 existing D5, M1.3B, cross-service and cross-UID qualification tracks
 remain separate.
 
+The graphical integration pilot uses the same run contract with
+owner-enrolled source identities and optional stricter run supervision.
+The external client's activity view consumes authenticated lifecycle
+and receipt projections. Visual and Combined streaming require a
+separate binding from a desktop run to a read-only stream grant.
+
 ### V0.9 — Observable Actuation
 
 Study and implement configurable actuation modes. The efficient mode uses native and semantic actions. The observable mode uses visually comprehensible graphical input where technically viable and authorized. Observer connections leave the selected mode unchanged. The interaction style conveys no operator identity or authority.

@@ -44,7 +44,7 @@ class DesktopRuns(unittest.TestCase):
     def setUp(self):
         self.enroll(artifact='synthetic.txt', artifact_delivery=True)
 
-    def enroll(self, **delivery):
+    def enroll(self, *, supervised=False, **delivery):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
@@ -76,8 +76,32 @@ class DesktopRuns(unittest.TestCase):
         self.registry('executor', 'objective.respond', objective_id=objective, request_id=token_hex(16),
                       expected_revision=2, decision='accept')
         self.admitted = self.call('issuer', 'run.admit', profile_id=self.profile.profile_id,
-                                  objective_id=objective, accepted_revision=3, request_id=token_hex(16))
-        self.started = self.control('issuer', 'start', self.admitted)
+                                  objective_id=objective, accepted_revision=3, request_id=token_hex(16),
+                                  **({'supervision': 'supervised'} if supervised else {}))
+        self.started = self.admitted if supervised else self.control('issuer', 'start', self.admitted)
+
+    def test_seed_manifest_and_stricter_run_supervision(self):
+        source = {'source.txt': sha256(b'original').hexdigest()}
+        self.enroll(supervised=True, artifact_manifest=('report.txt',), source_manifest=source)
+        self.assertEqual(self.call('observer', 'run.discover')['profiles'][0]['source_manifest'], source)
+        with self.assertRaisesRegex(Fault, 'denied'):
+            self.control('issuer', 'start', self.admitted)
+        paused = self.control('supervisor', 'start', self.admitted)
+        self.assertTrue(paused['new_mutations_fenced'])
+        self.assertEqual(paused['state'], 'paused')
+        self.assertEqual(self.control('supervisor', 'continue', paused)['state'], 'running')
+        cancelled = self.control('supervisor', 'cancel', self.status())
+        result = self.call('observer', 'run.result', run_id=cancelled['id'])
+        self.assertEqual(result['delegation']['source_manifest'], source)
+        self.assertEqual(result['delegation']['supervision'], 'supervised')
+
+    def test_instance_rejects_changed_source_before_startup(self):
+        from loopbridge.private_session import Instance
+
+        with self.assertRaisesRegex(ValueError, 'desktop_source_manifest_mismatch'):
+            Instance(self.root, {}, run_profile=(self.root, {'profile': {
+                'source_manifest': {'source.txt': sha256(b'original').hexdigest()},
+            }}), run_seed={'source.txt': 'changed'})
 
     def call(self, role, method, **params):
         return self.broker.handle_request(self.connections[role], VERSION, method, params)
