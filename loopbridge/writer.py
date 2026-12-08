@@ -46,14 +46,35 @@ def document_text(data, *, seed=False):
     if body is None:
         raise ValueError('writer_text_missing')
     paragraphs = body.findall(f'{{{TEXT}}}p')
-    if not paragraphs or any(len(paragraph) for paragraph in paragraphs):
+    if not paragraphs or seed and any(len(paragraph) for paragraph in paragraphs):
         raise ValueError('writer_paragraph_unsupported')
     if seed and (len(root) != 1 or len(root[0]) != 1 or len(body) != len(paragraphs)
                  or root[0].attrib or body.attrib or any(paragraph.attrib for paragraph in paragraphs)
                  or root.get(f'{{{OFFICE}}}mimetype') != 'application/vnd.oasis.opendocument.text'
                  or not root.attrib.keys() <= {f'{{{OFFICE}}}mimetype', f'{{{OFFICE}}}version'}):
         raise ValueError('writer_seed_must_be_plain_flat_odf')
-    return '\n'.join(paragraph.text or '' for paragraph in paragraphs)
+    result = []
+    total = 0
+    for paragraph in paragraphs:
+        pieces = [paragraph.text or '']
+        paragraph_length = len(pieces[0])
+        for child in paragraph:
+            value = child.get(f'{{{TEXT}}}c', '1')
+            if (child.tag != f'{{{TEXT}}}s' or len(child) or child.text
+                    or child.attrib.keys() - {f'{{{TEXT}}}c'} or len(value) > 4 or not value.isascii()
+                    or not value.isdecimal() or not 1 <= int(value) <= MAX_TEXT):
+                raise ValueError('writer_paragraph_unsupported')
+            count = int(value)
+            tail = child.tail or ''
+            paragraph_length += count + len(tail)
+            if paragraph_length > MAX_TEXT:
+                raise ValueError('writer_text_limit')
+            pieces.extend((' ' * count, tail))
+        total += paragraph_length + bool(result)
+        if total > MAX_TEXT:
+            raise ValueError('writer_text_limit')
+        result.append(''.join(pieces))
+    return '\n'.join(result)
 
 
 class Writer:

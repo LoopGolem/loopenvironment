@@ -30,8 +30,10 @@ MAX_RUNS = 16
 MAX_CALLS = 256
 MAX_CONTROLS = 32
 MAX_MUTATIONS = 32
-MAX_STORE_BYTES = 2 * 1024 * 1024
+MAX_STORE_BYTES = 4 * 1024 * 1024
 MAX_ARTIFACT_BYTES = 65536
+MAX_MANIFEST_ARTIFACTS = 4
+MAX_MANIFEST_BYTES = 131072
 ARTIFACT_CHUNK_BYTES = 2048
 TERMINAL = {'completed', 'cancelled', 'revoked', 'expired', 'interrupted', 'reconciliation_required'}
 ACTIVE = {'running', 'stepping'}
@@ -50,6 +52,8 @@ SCHEMA = {
     'run.status': {'run_id'}, 'run.result': {'run_id'},
     'run.effects': {'run_id', 'offset'},
     'run.artifact': {'run_id', 'offset'},
+    'run.artifacts': {'run_id'},
+    'run.artifact.read': {'run_id', 'index', 'offset'},
     'run.tool': {'run_id', 'generation', 'request_id', 'tool', 'arguments'},
     'run.report': {'run_id', 'expected_revision', 'request_id', 'assessment'},
 }
@@ -76,6 +80,7 @@ class RunProfile:
     expected_digest: str | None = None
     call_limit: int = 100
     artifact_delivery: bool = False
+    artifact_manifest: tuple = ()
 
     def __post_init__(self):
         ids = (self.profile_id, self.environment_id, self.executor_id, self.executor, self.issuer,
@@ -89,13 +94,20 @@ class RunProfile:
                 or type(self.call_limit) is not int or not 1 <= self.call_limit <= MAX_CALLS
                 or type(self.artifact_delivery) is not bool or (self.artifact_delivery and self.artifact is None)):
             raise ValueError('invalid_run_profile')
-        if self.artifact is not None:
-            if type(self.artifact) is not str or len(self.artifact) > 128:
+        manifest = self.artifact_manifest
+        if (type(manifest) not in (list, tuple) or len(manifest) > MAX_MANIFEST_ARTIFACTS
+                or (manifest and (self.artifact is not None or self.artifact_delivery))):
+            raise ValueError('invalid_run_artifact_manifest')
+        for subject in ((self.artifact,) if self.artifact is not None else manifest):
+            if type(subject) is not str or len(subject) > 128:
                 raise ValueError('invalid_run_artifact')
-            Workspace.components(self.artifact)
+            Workspace.components(subject)
+        if len(set(manifest)) != len(manifest):
+            raise ValueError('duplicate_run_artifact')
         if self.expected_digest is not None and (not self.artifact or not valid_digest(self.expected_digest)):
             raise ValueError('invalid_run_criterion')
         object.__setattr__(self, 'apps', tuple(self.apps))
+        object.__setattr__(self, 'artifact_manifest', tuple(manifest))
 
 
 class RunLedger:
@@ -200,6 +212,8 @@ class DesktopRunBroker(RegistryLabBroker):
         pinned_profile = asdict(profile)
         if not profile.artifact_delivery:
             del pinned_profile['artifact_delivery']  # Retain the D.2H profile pin for existing stores.
+        if not profile.artifact_manifest:
+            del pinned_profile['artifact_manifest']
         pin = signature('desktop_run_profile', [pinned_profile, asdict(runtime), verifiers])
         self.ledger = RunLedger(state, pin)
         self.session = self.sessions[DESKTOP_SESSION]
@@ -265,8 +279,8 @@ class DesktopRunBroker(RegistryLabBroker):
         for key, value in params.items():
             if key.endswith('_id') and not _matches(OPAQUE_ID, value):
                 fail('invalid_params', -32602)
-            if key in ('generation', 'accepted_revision', 'expected_revision', 'offset'):
-                if type(value) is not int or not int(key != 'offset') <= value < 2**53:
+            if key in ('generation', 'accepted_revision', 'expected_revision', 'offset', 'index'):
+                if type(value) is not int or not int(key not in ('offset', 'index')) <= value < 2**53:
                     fail('invalid_params', -32602)
 
     def live_binding(self, objective, revision):
@@ -301,7 +315,10 @@ class DesktopRunBroker(RegistryLabBroker):
                                                      supervision=profile.supervision, runtime=asdict(self.runtime),
                                                      call_limit=profile.call_limit, artifact=profile.artifact,
                                                      artifact_delivery=profile.artifact_delivery,
-                                                     tools=tools)])
+                                                     tools=tools) | (dict(
+                                                         artifact_manifest=profile.artifact_manifest,
+                                                         artifact_byte_limit=MAX_MANIFEST_BYTES)
+                                                         if profile.artifact_manifest else {})])
 
     def status(self, run):
         pending = run['pending']
@@ -360,7 +377,20 @@ class DesktopRunBroker(RegistryLabBroker):
         if method == 'run.artifact':
             if actor != profile.observer or not profile.artifact_delivery:
                 fail('denied')
-            return self.artifact_chunk(run, params['offset'])
+            self.require_artifact_run(run)
+            return self.artifact_chunk(run.get('artifact_bytes'), run['artifact'], params['offset'])
+        if method in ('run.artifacts', 'run.artifact.read'):
+            if actor != profile.observer or not profile.artifact_manifest:
+                fail('denied')
+            self.require_artifact_run(run)
+            manifest = run['artifact_manifest']
+            if method == 'run.artifacts':
+                return dict(items=[row['evidence'] for row in manifest], byte_limit=MAX_MANIFEST_BYTES)
+            index = params['index']
+            if index >= len(manifest):
+                fail('invalid_params', -32602)
+            row = manifest[index]
+            return self.artifact_chunk(row['content'], row['evidence'], params['offset'])
         if method == 'run.result':
             if run['state'] not in TERMINAL or run['pending']:
                 fail('run_result_unavailable', -32043)
@@ -446,6 +476,8 @@ class DesktopRunBroker(RegistryLabBroker):
                 fail('invalid_assessment', -32602)
             run['report'] = asdict(report)
             run['artifact'], run['artifact_bytes'] = self.artifact_evidence()
+            if self.profile.artifact_manifest:
+                run['artifact_manifest'] = self.snapshot_manifest()
             next_state = 'completed'
         else:
             fail('invalid_run_state', -32043)
@@ -462,7 +494,7 @@ class DesktopRunBroker(RegistryLabBroker):
         try:
             workspace = Workspace(self.workspace_path)
             try:
-                content = workspace.read_bytes(artifact, 262144)
+                content = workspace.read_bytes(artifact, 262144, stable=True)
             finally:
                 workspace.close()
         except (OSError, ValueError):
@@ -473,12 +505,46 @@ class DesktopRunBroker(RegistryLabBroker):
                     if self.profile.artifact_delivery and len(content) <= MAX_ARTIFACT_BYTES else None)
         return evidence, retained
 
+    def snapshot_manifest(self):
+        remaining = MAX_MANIFEST_BYTES
+        artifacts = []
+        try:
+            workspace = Workspace(self.workspace_path)
+        except OSError:
+            workspace = None
+        try:
+            for index, subject in enumerate(self.profile.artifact_manifest):
+                evidence = dict(index=index, subject=subject, status='unavailable')
+                encoded = None
+                if workspace is not None:
+                    try:
+                        content = workspace.read_bytes(subject, remaining, stable=True)
+                    except FileNotFoundError:
+                        evidence['status'] = 'missing'
+                    except ValueError:
+                        evidence['status'] = 'byte_limit'
+                    except OSError:
+                        pass
+                    else:
+                        evidence.update(status='verified', size=len(content), sha256=sha256(content).hexdigest(),
+                                        verifier='trusted_workspace_read_after_mediated_dispatch')
+                        encoded = b64encode(content).decode('ascii')
+                        remaining -= len(content)
+                artifacts.append(dict(evidence=evidence, content=encoded))
+        finally:
+            if workspace is not None:
+                workspace.close()
+        return artifacts
+
     @staticmethod
-    def artifact_chunk(run, offset):
-        encoded = run.get('artifact_bytes')
-        if run['state'] != 'completed' or run['pending'] or encoded is None:
+    def require_artifact_run(run):
+        if run['state'] != 'completed' or run['pending']:
             fail('run_artifact_unavailable', -32043)
-        evidence = run['artifact']
+
+    @staticmethod
+    def artifact_chunk(encoded, evidence, offset):
+        if encoded is None:
+            fail('run_artifact_unavailable', -32043)
         if offset > evidence['size'] or (offset == evidence['size'] and offset != 0):
             fail('invalid_params', -32602)
         chunk = b64decode(encoded, validate=True)[offset:offset + ARTIFACT_CHUNK_BYTES]
@@ -499,6 +565,8 @@ class DesktopRunBroker(RegistryLabBroker):
                    for row in run['effects'] if row['state'] == 'confirmed']
         if artifact:
             effects.append(artifact)
+        effects.extend(row['evidence'] for row in run.get('artifact_manifest', [])
+                       if row['evidence']['status'] == 'verified')
         report = OperatorReport(**run['report']) if run['report'] is not None else None
         return record(binding, delegation=run['delegation'], execution=run['state'], criteria=criteria,
                       effects=effects, report=report, evidence=[dict(kind='desktop_run', id=run['id']),
@@ -537,6 +605,11 @@ class DesktopRunBroker(RegistryLabBroker):
                 managed.update(lease='', epoch='', generation=0)
             if args.keys() & managed.keys() or not tool.valid(args | managed):
                 fail('invalid_tool_arguments', -32602)
+            manifest = self.profile.artifact_manifest
+            if manifest and (name == 'workspace_write' and args['path'] not in manifest
+                             or name in ('app_launch', 'app_open_document') and args['app'] in ('editor', 'writer')
+                             and args.get('document') not in manifest):
+                fail('artifact_outside_manifest', -32001)
             if run['calls'] >= self.profile.call_limit or (tool.mutation and len(run['mutations']) >= MAX_MUTATIONS):
                 fail('run_call_limit', -32045)
             if not self.tool_lock.acquire(blocking=False):
@@ -637,8 +710,12 @@ class DesktopRunBroker(RegistryLabBroker):
                 state = 'uncertain' if result.get('status') == 'unknown' else result['status']
                 effect = self.ledger.effect(pending, state)
                 verified = result.get('evidence', {}).get('state')
-                if state == 'confirmed' and pending['tool'] == 'writer_save' and verified is not None:
-                    effect['verification'] = verified
+                if state == 'confirmed' and isinstance(verified, dict):
+                    if pending['tool'] in ('app_open_document', 'writer_save') or (
+                            pending['tool'] == 'element_invoke' and verified.get('verifier') == 'linux_dirfd_readback'):
+                        effect['verification'] = verified
+                if state == 'uncertain' and 'reason' in reply:
+                    effect['reason'] = reply['reason']
                 run['effects'].append(effect)
             run['mutations'][pending['request_id']][1] = reply
             run['pending'] = None

@@ -116,11 +116,14 @@ def isolated_python(entry):
 
 
 class Instance:
-    def __init__(self, root, manifest, hosts=(), *, hardened=None, mission_runtime=None, run_profile=None):
+    def __init__(self, root, manifest, hosts=(), *, hardened=None, mission_runtime=None, run_profile=None,
+                 run_seed=None):
         if mission_runtime is not None and hardened is not None:
             raise ValueError('mission_runtime_requires_disposable_profile')
         if run_profile is not None and (hardened is not None or mission_runtime is not None or hosts):
             raise ValueError('desktop_run_requires_offline_disposable_profile')
+        if run_seed is not None and run_profile is None:
+            raise ValueError('seed_requires_desktop_run_profile')
         self.mission_runtime = mission_runtime
         self.run_profile = run_profile
         self.id = secrets.token_hex(8)
@@ -154,6 +157,15 @@ class Instance:
             self.workspace = (self.root if hardened is None else self.state) / 'workspace'
             for path in (self.runtime, self.workspace, self.root / 'display', self.root / 'home'):
                 path.mkdir(mode=0o700)
+            if run_seed is not None:
+                from .workspace import Workspace
+
+                workspace = Workspace(self.workspace)
+                try:
+                    for name, content in run_seed.items():
+                        workspace.write(name, content)
+                finally:
+                    workspace.close()
             if len(os.fsencode(self.endpoint)) >= UNIX_PATH_LIMIT:
                 raise ValueError('private_socket_path_too_long')
             startup_phase = Phase.DESKTOP_STARTUP

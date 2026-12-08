@@ -13,7 +13,7 @@ import time
 from .adapter import Refused
 from . import browser
 from .catalog import CATALOG
-from .linux_desktop import process_identity, sway, texts, wait_for, walk, windows
+from .linux_desktop import Rejected, process_identity, sway, texts, wait_for, walk, windows
 from .workspace import Workspace
 from .web import Web
 from .web_native import page_of
@@ -450,6 +450,8 @@ class Desktop:
 
         def verify():
             running = self.apps[app]
+            if running.process.poll() is not None:
+                raise Refused('application_exited_during_launch')
             identity = process_identity(running.process.pid)
             if identity[3] != os.path.realpath(executable):
                 raise Refused('process_identity_changed')
@@ -461,11 +463,26 @@ class Desktop:
             if spec.semantic_required and semantic != 'correlated':
                 raise Refused('semantic_not_ready')
             evidence = dict(app=app, windows=len(observed['windows']), semantic=semantic)
+            if document is not None:
+                _, frame, _, _ = self.match(app)
+                if frame is None:
+                    raise Refused('semantic_not_ready')
+                self.verify_document(app, frame)
+                evidence.update(document=document, verifier='scoped_sway_pid_and_atspi_document')
             if directory is not None:
                 evidence.update(directory=directory, verifier='scoped_argv_and_supervised_sway_window')
             return evidence
 
-        return Prepared(send, lambda: wait_for(verify, timeout=18))
+        def confirm():
+            try:
+                return wait_for(verify, timeout=18)
+            except Rejected as error:
+                cause = error.__cause__
+                if isinstance(cause, Refused):
+                    raise cause from None
+                raise Refused('application_readiness_unavailable') from None
+
+        return Prepared(send, confirm)
 
     def prepare_browser(self, site=False, external=False):
         try:

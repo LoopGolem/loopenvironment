@@ -152,6 +152,8 @@ uses the executor principal's credential.
 | `run.report` | `run_id`, `expected_revision`, `request_id`, `assessment`. Executor only. When no mutation is pending, records a structured outcome and closes the run. |
 | `run.result` | `run_id`. Returns the terminal `task-contract/1` once pending work settles. Objective assessment and independent effects remain separately attributed. |
 | `run.artifact` | `run_id`, byte `offset`. Observer only on a profile with explicit artifact delivery. Returns the enrolled subject, size, SHA-256, verification provenance, Base64 `data`, and the next byte offset or null. |
+| `run.artifacts` | `run_id`. Observer only on a manifest profile. Returns the enrolled ordinal and subject with a terminal snapshot status for each entry and the aggregate byte limit. |
+| `run.artifact.read` | `run_id`, zero-based manifest `index`, byte `offset`. Observer only on a manifest profile. Returns the verified entry metadata, Base64 data and next byte offset or null. |
 
 An owner can enable `artifact_delivery` for one exact relative artifact
 path. The broker snapshots at most 65,536 bytes from that path during
@@ -163,6 +165,35 @@ caller-supplied filesystem path. Larger artifacts can retain digest
 evidence without retained bytes. History and the delivery feature
 survive service and workspace shutdown.
 
+An owner may instead configure `artifact_manifest` with one to four
+unique exact relative paths, in delivery order. The profile exposes
+the subjects and a 131,072-byte aggregate retention budget in discovery.
+Mediated workspace writes and Editor or Writer document launches on a
+manifest profile are restricted to these subjects. Other enrolled
+workspace data can be read through the existing bounded read tools.
+The trusted host can accept an explicit `--seed` JSON map of up to eight
+flat UTF-8 workspace files before desktop startup. Each seed entry uses
+the existing mediated text size limit. Owner provisioning happens
+before runtime credentials can reach the desktop service.
+
+The broker snapshots the outputs in manifest order when it records
+a terminal operator report. Each row records one of `verified`,
+`missing`, `unavailable` or `byte_limit`. A verified row contains
+the digest, byte size and verifier, also recorded as an independent
+effect in the terminal contract. The observer downloads by ordinal
+and rehashes the complete bytes. A chunk repeats its manifest identity
+and carries at most 2,048 raw bytes. Reads use descriptor-relative
+workspace checks and verify that the file identity and metadata stay
+stable across the snapshot. This establishes the integrity of the
+retained bytes. The exact-digest legacy owner criterion remains
+optional. The report remains an attributed operator assessment.
+External clients can review the work against the objective and source
+material under their own acceptance policy.
+
+The run ledger retains up to 16 runs and has a 4 MiB snapshot ceiling.
+It preserves prior results and unresolved evidence. Admission reaches
+a hard limit when the ledger is full.
+
 `run.start` admits the active lifecycle generation. A separately
 enrolled operator process can discover the profile, accept an offer
 through `registry/1` and attach to the active handle. Operator adapters
@@ -170,9 +201,13 @@ use the same tool protocol and report their assessment as the executor.
 The experimental Codex adapter keeps provider login material and the
 LoopBridge executor credential outside the orchestration client. It
 records a local claim before starting a provider turn. A restarted
-operator requires a fresh authorized generation if a previous turn
-ended ambiguously. Pause keeps the desktop state. Continuation opens a
-fresh provider turn with fresh observations.
+operator can retry a durably prepared report with the same request ID
+and revision after a transport interruption. An interrupted turn with
+a claim and no prepared assessment requires supervisor inspection.
+Once pending work settles, an authorized pause and continuation can
+rotate the generation for a fresh provider turn. A run marked
+`reconciliation_required` stays fenced. Pause keeps the desktop state
+and continuation requires fresh observations.
 
 Control revisions change with lifecycle transitions. A pause, continue
 or step rotates the run generation. The broker retires earlier desktop

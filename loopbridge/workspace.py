@@ -118,12 +118,19 @@ class Workspace:
     def read(self, name):
         return self.read_bytes(name, 4096).decode('utf-8')
 
-    def read_bytes(self, name, limit):
-        with self.opened(name) as (fd, _):
+    def read_bytes(self, name, limit, *, stable=False):
+        def identity(info):
+            return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+        with self.opened(name) as (fd, before):
             with os.fdopen(os.dup(fd), 'rb') as stream:
                 data = stream.read(limit + 1)
             if len(data) > limit:
                 raise ValueError('workspace_size_limit')
+            if stable:
+                with self.opened(name) as (_, current):
+                    if len(data) != before.st_size or identity(before) != identity(current):
+                        raise OSError('workspace_read_changed')
         return data
 
     def prepare(self, name, text):

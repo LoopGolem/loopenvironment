@@ -206,6 +206,18 @@ independent client, a real Editor run, the scoped Writer profile and
 Calc startup correlation. Cross-service deployment, explicit unknown
 effect reconciliation and production ingress remain open.
 
+#### External integration pilot — Open-ended document runs
+
+Manifest profiles support owner-seeded source documents and bounded
+observer delivery of multiple independently verified output files.
+The Integration II real-operator Writer run produced an original
+triage brief and structured findings. LoopEnvironment recorded the
+native save and workspace digests. The orchestration client supplied
+the source-grounded review. The [desktop run contract](design/LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md#desktop-run1)
+defines delivery and report recovery. Calc cell operations and the
+existing D5, M1.3B, cross-service and cross-UID qualification tracks
+remain separate.
+
 ### V0.9 — Observable Actuation
 
 Study and implement configurable actuation modes. The efficient mode uses native and semantic actions. The observable mode uses visually comprehensible graphical input where technically viable and authorized. Observer connections leave the selected mode unchanged. The interaction style conveys no operator identity or authority.
