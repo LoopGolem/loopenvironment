@@ -18,12 +18,13 @@ from loopbridge.adapter import Adapter
 from loopbridge.authority import fail
 from loopbridge.broker import Connection, Server
 from loopbridge.catalog import CATALOG
-from loopbridge.mcp import TOOLS, visible
+from loopbridge.mcp import TOOLS, Tool, visible
 from loopbridge.mission_runtime import LEASE_SECONDS, MissionRuntime
 from loopbridge.protocol import Fault
 from loopbridge.service import DESKTOP_SESSION, Journal, directory_lock, legacy_listener, private_directory
 from loopbridge.task_contract import Binding, OperatorReport, digest_criterion, record, valid_digest
-from loopbridge.workspace import Workspace
+from loopbridge.workspace import MAX_SOURCE, Workspace
+from loopbridge.presentation import CAPABILITY as VISUAL_CAPABILITY
 
 VERSION = 'desktop-run/1'
 MAX_RUNS = 16
@@ -35,6 +36,9 @@ MAX_ARTIFACT_BYTES = 65536
 MAX_MANIFEST_ARTIFACTS = 4
 MAX_MANIFEST_BYTES = 131072
 ARTIFACT_CHUNK_BYTES = 2048
+SOURCE_PAGE_BYTES = 1024
+SOURCE_TOOL = Tool('run.source_page', 'Read one UTF-8 page of an owner-enrolled source. Start at byte offset 0 and use next_offset until null.',
+                   'session path offset:i')
 TERMINAL = {'completed', 'cancelled', 'revoked', 'expired', 'interrupted', 'reconciliation_required'}
 ACTIVE = {'running', 'stepping'}
 EXECUTION_TOOLS = (
@@ -49,6 +53,8 @@ SCHEMA = {
     'run.discover': set(),
     'run.current': set(),
     'run.admit': {'profile_id', 'objective_id', 'accepted_revision', 'request_id'},
+    'run.visual.open': {'run_id', 'environment_id', 'session_id'},
+    'run.visual.revoke': {'run_id'},
     'run.status': {'run_id'}, 'run.result': {'run_id'},
     'run.effects': {'run_id', 'offset'},
     'run.artifact': {'run_id', 'offset'},
@@ -82,6 +88,7 @@ class RunProfile:
     artifact_delivery: bool = False
     artifact_manifest: tuple = ()
     source_manifest: dict | None = None
+    visual: bool = False
 
     def __post_init__(self):
         ids = (self.profile_id, self.environment_id, self.executor_id, self.executor, self.issuer,
@@ -95,6 +102,8 @@ class RunProfile:
                 or type(self.call_limit) is not int or not 1 <= self.call_limit <= MAX_CALLS
                 or type(self.artifact_delivery) is not bool or (self.artifact_delivery and self.artifact is None)):
             raise ValueError('invalid_run_profile')
+        if type(self.visual) is not bool:
+            raise ValueError('invalid_run_visual_policy')
         manifest = self.artifact_manifest
         if (type(manifest) not in (list, tuple) or len(manifest) > MAX_MANIFEST_ARTIFACTS
                 or (manifest and (self.artifact is not None or self.artifact_delivery))):
@@ -194,7 +203,7 @@ class DesktopRunBroker(RegistryLabBroker):
     versions = wire_versions = (REGISTRY, VERSION)
 
     def __init__(self, identities, adapters, uid, journal, *, profile, runtime, verifiers, state, session_id,
-                 workspace, create=True, wall_clock=time, clock=monotonic):
+                 workspace, create=True, wall_clock=time, clock=monotonic, presentation=None):
         self.fence_lock = RLock()
         self.profile, self.runtime, self.wall_clock = profile, runtime, wall_clock
         self.session_id, self.workspace_path = session_id, workspace
@@ -203,9 +212,11 @@ class DesktopRunBroker(RegistryLabBroker):
         self.desktop_connection = None
         self.desktop_generation = None
         self.deadlines = {}
+        self.visual_grants = {}
         super().__init__(identities, adapters, uid, journal, verifiers=verifiers, database=state / 'registry.sqlite3',
                          wall_clock=wall_clock, clock=clock, create=create, authority_lock=self.fence_lock,
-                         grant_clock=wall_clock, catalog=profile.apps, workspace=True, mission_runtime=runtime)
+                         grant_clock=wall_clock, catalog=profile.apps, workspace=True, mission_runtime=runtime,
+                         presentation=presentation if profile.visual else None)
         self.executor_identity = self.access.enrolled_principal(profile.executor)
         for principal in (profile.issuer, profile.supervisor, profile.observer):
             self.access.enrolled_principal(principal)
@@ -223,6 +234,8 @@ class DesktopRunBroker(RegistryLabBroker):
             del pinned_profile['artifact_manifest']
         if profile.source_manifest is None:
             del pinned_profile['source_manifest']
+        if not profile.visual:
+            del pinned_profile['visual']
         pin = signature('desktop_run_profile', [pinned_profile, asdict(runtime), verifiers])
         self.ledger = RunLedger(state, pin)
         self.session = self.sessions[DESKTOP_SESSION]
@@ -242,6 +255,52 @@ class DesktopRunBroker(RegistryLabBroker):
             self.scopes = {}
         self.tools = {name: TOOLS[name] for name in EXECUTION_TOOLS
                       if visible(TOOLS[name].method, self.scopes, {'semanticSummary': True})}
+        if profile.source_manifest is not None and 'workspace.read' in self.scopes:
+            self.tools['source_read_page'] = SOURCE_TOOL
+
+    def upgrade(self, connection, method, result, channel):
+        if method == 'run.visual.open':
+            self.presentation.run(connection, result['stream'], channel)
+            return True
+        return super().upgrade(connection, method, result, channel)
+
+    def visual_request(self, connection, method, params):
+        run = self.ledger.runs.get(params['run_id'])
+        if self.ledger.failed or self.presentation is None or run is None:
+            fail('visual_unavailable', -32006)
+        actor = connection.principal
+        if method == 'run.visual.revoke':
+            if actor != self.profile.supervisor:
+                fail('denied')
+            run['visual_revoked'] = True
+            self.close_visual(run)
+            self.ledger.save()
+            return dict(revoked=True, run_id=run['id'])
+        if (actor != self.profile.observer or params['environment_id'] != self.profile.environment_id
+                or params['session_id'] != self.session_id or run['session_id'] != self.session_id):
+            fail('denied')
+        self.expire(run)
+        if run['state'] in TERMINAL or run.get('visual_revoked') or not self.presentation.available:
+            fail('visual_unavailable', -32006)
+        if run['id'] not in self.visual_grants:
+            fail('visual_unavailable', -32006)
+        with self.session.lock:
+            # Presentation's internal session principal has no mutation or lease grant.
+            # Preserve the authenticated Registry identity on the external connection.
+            viewer = Connection(connection.uid, id=connection.id, principal='observer')
+            result = self.presentation.request(self.session, viewer, 'presentation.open',
+                                               dict(privateId=self.session_id, epoch=self.session.epoch))
+            return result | dict(run_id=run['id'], environment_id=self.profile.environment_id,
+                                 observer_id=actor)
+
+    def close_visual(self, run):
+        grant = self.visual_grants.pop(run['id'], None)
+        if grant is not None:
+            with self.session.lock:
+                if self.session.clock() < grant.expires:
+                    self.session.revoke('owner', grant.id)
+                self.presentation.revoke(self.session, grant.id)
+
 
     def handle_request(self, connection, version, method, params):
         if version == REGISTRY:
@@ -261,6 +320,8 @@ class DesktopRunBroker(RegistryLabBroker):
             assessment = params.get('assessment')
             reason = assessment.get('reason') if type(assessment) is dict else None
             self.access.require(connection, content=reason)
+            if method.startswith('run.visual.'):
+                return self.visual_request(connection, method, params)
             return self.request(connection.principal, method, params)
 
     def executor_fence(self, connection, receipt):
@@ -289,7 +350,10 @@ class DesktopRunBroker(RegistryLabBroker):
         if params.keys() != expected:
             fail('invalid_params', -32602)
         for key, value in params.items():
-            if key.endswith('_id') and not _matches(OPAQUE_ID, value):
+            if key == 'session_id':
+                if type(value) is not str or len(value) != 16:
+                    fail('invalid_params', -32602)
+            elif key.endswith('_id') and not _matches(OPAQUE_ID, value):
                 fail('invalid_params', -32602)
             if key in ('generation', 'accepted_revision', 'expected_revision', 'offset', 'index'):
                 if type(value) is not int or not int(key not in ('offset', 'index')) <= value < 2**53:
@@ -353,8 +417,9 @@ class DesktopRunBroker(RegistryLabBroker):
                 self.change(run, 'expired')
                 self.ledger.save()
 
-    @staticmethod
-    def change(run, state):
+    def change(self, run, state):
+        if state in TERMINAL:
+            self.close_visual(run)
         pending = run['pending']
         if state not in ACTIVE and pending is not None and pending['stage'] == 'submitted':
             pending['fenced'] = True
@@ -456,6 +521,10 @@ class DesktopRunBroker(RegistryLabBroker):
         if profile.source_manifest is not None:
             run['delegation']['source_manifest'] = profile.source_manifest
         self.deadlines[ident] = self.clock() + expires - now
+        if self.presentation is not None and self.presentation.available and int(expires - now) >= 1:
+            with self.session.lock:
+                self.visual_grants[ident] = self.session.delegate(
+                    'owner', 'observer', VISUAL_CAPABILITY, '*', int(expires - now))
         self.ledger.runs[ident] = run
         self.ledger.save()
         return dict(id=ident, state='admitted', revision=1, generation=1)
@@ -655,6 +724,8 @@ class DesktopRunBroker(RegistryLabBroker):
                                       request_id=params['request_id'])
                 run['mutations'][params['request_id']] = [fingerprint, None]
             self.ledger.save()
+        if tool is SOURCE_TOOL:
+            return self.source_page(params['arguments'])
         result = None
         try:
             internal = self.channel(run, params['generation'])
@@ -677,6 +748,30 @@ class DesktopRunBroker(RegistryLabBroker):
             self.calling = None
             if tool.mutation:
                 self.finish_tool(run, result)
+
+    def source_page(self, args):
+        name, offset = args['path'], args['offset']
+        expected = self.profile.source_manifest.get(name)
+        if expected is None or offset < 0:
+            fail('invalid_source_page', -32602)
+        try:
+            workspace = Workspace(self.workspace_path)
+            try:
+                data = workspace.read_bytes(name, MAX_SOURCE, stable=True)
+            finally:
+                workspace.close()
+            if sha256(data).hexdigest() != expected:
+                fail('source_changed', -32006)
+            if offset >= len(data) or data[offset] & 0xc0 == 0x80:
+                fail('invalid_source_page', -32602)
+            end = min(offset + SOURCE_PAGE_BYTES, len(data))
+            while end < len(data) and data[end] & 0xc0 == 0x80:
+                end -= 1
+            page = data[offset:end].decode('utf-8')
+        except (OSError, ValueError):
+            fail('source_unavailable', -32006)
+        return dict(path=name, offset=offset, next_offset=end if end < len(data) else None,
+                    bytes=len(data), sha256=expected, text=page)
 
     def lease_arguments(self, connection, remaining):
         with self.session.lock:
@@ -739,7 +834,7 @@ class DesktopRunBroker(RegistryLabBroker):
 
 
 @contextmanager
-def serve_desktop_runs(runtime_root, state, identities, workspace, session_id, bootstrap):
+def serve_desktop_runs(runtime_root, state, identities, workspace, session_id, bootstrap, *, presentation=None):
     if type(bootstrap) is not dict or bootstrap.keys() != {'profile', 'runtime', 'verifiers'}:
         raise ValueError('invalid_desktop_run_bootstrap')
     profile, runtime = RunProfile(**bootstrap['profile']), MissionRuntime(**bootstrap['runtime'])
@@ -754,7 +849,7 @@ def serve_desktop_runs(runtime_root, state, identities, workspace, session_id, b
         try:
             broker = DesktopRunBroker(identities, {DESKTOP_SESSION: adapter}, os.getuid(), Journal(state),
                                       profile=profile, runtime=runtime, verifiers=bootstrap['verifiers'],
-                                      state=state, session_id=session_id, workspace=workspace)
+                                      state=state, session_id=session_id, workspace=workspace, presentation=presentation)
             with legacy_listener(endpoint) as listener, Server(broker, listener, allow_owner=False):
                 yield endpoint, adapter
         finally:

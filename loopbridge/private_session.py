@@ -164,12 +164,12 @@ class Instance:
             for path in (self.runtime, self.workspace, self.root / 'display', self.root / 'home'):
                 path.mkdir(mode=0o700)
             if run_seed is not None:
-                from .workspace import Workspace
+                from .workspace import Workspace, MAX_SOURCE
 
                 workspace = Workspace(self.workspace)
                 try:
                     for name, content in run_seed.items():
-                        workspace.write(name, content)
+                        workspace.write(name, content, limit=MAX_SOURCE)
                 finally:
                     workspace.close()
             if len(os.fsencode(self.endpoint)) >= UNIX_PATH_LIMIT:
@@ -611,7 +611,7 @@ def inside_service(*, hardened=False):
         if run_bootstrap is not None:
             from experiments.desktop_runs import serve_desktop_runs
             lifecycle = serve_desktop_runs(PRIVATE / 'runtime', PRIVATE / 'runs', identities,
-                                            PRIVATE / 'workspace', private_id(), run_bootstrap)
+                                            PRIVATE / 'workspace', private_id(), run_bootstrap, presentation=presentation)
         else:
             lifecycle = serve(PRIVATE / 'runtime', identities, 'desktop', PRIVATE / 'workspace',
                               watch_adapter=True, presentation=presentation,

@@ -289,3 +289,29 @@ deterministic client makes its own assessment for the reference phrase.
 The single-proposal chat planner demonstrates planning only and leaves a
 confirmed effect awaiting assessment. For the iterative decision-provider
 path and real application readback, see the [application runbook](../labs/LOOPSHELL_V0_8_D2E_APPLICATIONS.md#reproduce-the-integrated-mission).
+
+## Seeded workload pages and run observation
+
+An owner-supplied seed supports up to eight flat UTF-8 files, each up to
+32,768 bytes and at most 65,536 decoded bytes in total including the native
+document draft. The encoded seed is limited to 393,216 bytes. Existing
+workspace write and native output restrictions still apply. The
+`source_read_page` tool is advertised for profiles with pinned sources.
+Start with byte `offset: 0` and follow `next_offset` until null. Each
+page contains at most 1,024 UTF-8 bytes and includes the source's full size
+and SHA-256. The broker reads the bounded subject through the workspace
+descriptor, verifies stable identity and the owner digest, and refuses
+unknown subjects, changed contents or offsets inside a UTF-8 character.
+Each accepted tool request consumes the run's tool-call budget.
+
+A profile can explicitly enable `visual`. `run.visual.open` on
+`desktop-run/1` requires its observer credential and exact `run_id`,
+`environment_id` and `session_id`. The response upgrades the same
+connection to the existing `unix_stream_upgrade_v1` BGRX stream and adds
+the bound run, environment and observer identifiers to the metadata.
+The broker gives the presentation plane a read-only grant at admission.
+The stream ends at disconnect, grant expiry, terminal run transition or
+supervisor `run.visual.revoke`. Revocation is retained in the run ledger.
+Opening and closing the view leaves the run generation and control lease
+unchanged. The supervisor's revocation acknowledges the stream fence. Data
+already delivered or present in client buffers remains observable.
