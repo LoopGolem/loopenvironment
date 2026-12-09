@@ -15,9 +15,9 @@ def unique(items, reason):
         raise Rejected(reason)
     return items[0]
 
-def sway(kind):
+def sway(kind, *, timeout=3):
     return json.loads(subprocess.check_output(
-        ['swaymsg', '-r', '-t', kind], timeout=3))
+        ['swaymsg', '-r', '-t', kind], timeout=timeout))
 
 def windows(tree):
     result = []

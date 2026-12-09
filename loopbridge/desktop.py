@@ -63,7 +63,9 @@ class Desktop:
         self.atspi_errors = (GLib.Error, RuntimeError, OSError, AttributeError, TypeError)
         pyatspi.setTimeout(1000, 2000)
         self.desktop = lambda: pyatspi.Registry.getDesktop(0)
-        sway('get_tree')
+        # The IPC socket can exist while the cold compositor is still starting.
+        # Startup remains bounded by the outer adapter and private-session budgets.
+        sway('get_tree', timeout=8)
         self.desktop()
         self.workspace = Workspace(workspace) if workspace else None
         self.profile = tempfile.TemporaryDirectory(prefix='apps-', dir=runtime)
