@@ -310,6 +310,8 @@ def terminal(buffers, code, stop):
         (b'requires approval', 'tool_approval'), (b'failed to initialize', 'startup'),
         (b'429', 'rate_limit'), (b'websocket', 'provider_websocket'),
     ) if fragment in diagnostic and code]
+    if b'code mode is unavailable' in diagnostic:
+        categories.append('code_mode_unavailable')
     summary = None
     turns = 0
     model_usage = None
