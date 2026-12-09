@@ -337,7 +337,9 @@ def terminal(buffers, code, stop):
     return summary, diagnostics
 
 
-def run(root, auth, model, objective, server, *, output_bytes, provider_idle=60, instructions=INSTRUCTIONS):
+def run(root, auth, model, objective, server, *, output_bytes, provider_idle=60, instructions=INSTRUCTIONS, effort='low'):
+    if effort not in ('low', 'medium', 'high'):
+        raise ValueError('invalid_reasoning_effort')
     allowed = server.allowed
     folder = profile(root, allowed, operation_timeout=server.operation_timeout)
     mcp_path, proxy_path = root / 'mcp.sock', root / 'egress.sock'
@@ -351,7 +353,7 @@ def run(root, auth, model, objective, server, *, output_bytes, provider_idle=60,
             command = confined_codex(folder, (
                 (mcp_path, '/mcp.sock'), (proxy_path, '/egress.sock'), (auth, '/operator/.codex/auth.json'),
             ), ('exec', '--strict-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
-                '--model', model, '-c', 'model_reasoning_effort="low"', '--json', '--output-schema', '/operator/.codex/outcome.json', '-'),
+                '--model', model, '-c', f'model_reasoning_effort={json.dumps(effort)}', '--json', '--output-schema', '/operator/.codex/outcome.json', '-'),
                 provider_window=provider_window, provider_idle=provider_idle)
             buffers, code, stop = collect(command, objective + '\n\n' + instructions,
                                           server.context, output_bytes)
@@ -365,7 +367,7 @@ def run(root, auth, model, objective, server, *, output_bytes, provider_idle=60,
     elif server.limit_reached and report.outcome != 'completed':
         report = OperatorReport('limit_reached', 'operator_call_limit')
     return server.evidence() | dict(assessment=dict(outcome=report.outcome, reason=report.reason),
-                                    codex=diagnostics, model=model, provider_egress=egress,
+                                    codex=diagnostics, model=model, reasoning_effort=effort, provider_egress=egress,
                                     elapsed_seconds=round(monotonic() - started, 3))
 
 

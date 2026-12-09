@@ -255,6 +255,7 @@ class Server:
             if set(params) != {'_meta'}:
                 raise RpcError(-32602, 'invalid_discovery')
             return dict(supportedVersions=[MODERN, *SUPPORTED], capabilities=dict(tools={}, resources={}),
+                        ttlMs=0, cacheScope='private',
                         _meta={META_PREFIX + 'serverInfo': dict(name='LoopBridge', version=VERSION)})
         if method == 'ping':
             return {}

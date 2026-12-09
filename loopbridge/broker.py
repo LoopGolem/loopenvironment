@@ -342,7 +342,10 @@ class Broker:
                               'target_unavailable_or_changed'))
             elif sent and getattr(error, 'reason', None) in (
                     'application_exited_during_launch', 'application_readiness_unavailable',
-                    'window_not_found', 'semantic_not_ready', 'editor_document_changed', 'process_identity_changed'):
+                    'window_not_found', 'semantic_not_ready', 'editor_document_changed', 'process_identity_changed',
+                    'writer_window_unavailable_or_ambiguous', 'writer_native_endpoint_unavailable',
+                    'writer_document_unavailable', 'writer_document_identity_changed', 'writer_process_identity_changed',
+                    'writer_document_path_changed', 'writer_document_inode_changed', 'writer_confirmation_unavailable'):
                 result['reason'] = error.reason
         finally:
             with session.lock:
