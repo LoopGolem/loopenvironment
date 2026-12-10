@@ -315,3 +315,25 @@ supervisor `run.visual.revoke`. Revocation is retained in the run ledger.
 Opening and closing the view leaves the run generation and control lease
 unchanged. The supervisor's revocation acknowledges the stream fence. Data
 already delivered or present in client buffers remains observable.
+
+## LoopGolem preview qualification
+
+The Integration VI-A Debian candidate selects LoopEnvironment
+`4e15b5b77ece9e7e3ebad72c1209e8a584ebbc32` for the bundled
+`desktop-preview/5` runtime. The Debian development VM ran 640 regression
+tests with eight skips. The confined Codex 0.175.0 profile probe confirmed
+the LoopBridge MCP entry without credentials or provider egress. The
+local Writer fixture confirmed native open, edit and save and independently
+matched the saved FODT to the reported digest. The first fixture launch
+ended during private desktop readiness before mission admission. A repeat
+with startup diagnostics completed. The older startup probe separately
+timed out querying the Sway tree. Neither result identifies the cause of
+the earlier uncertain Writer mutation.
+
+The preceding [LoopGolem graphical rehearsal](https://github.com/LoopGolem/loopgolem/blob/ba42d487e51c70d3923d09f6c4076f6f41489ff1/docs/integrations/consumer-preview-qualification.md)
+exercised this runtime with an existing independently authorized account.
+It confirmed the run-bound read-only Writer view, mediated operations and
+independent delivery of the native and text outputs. Clean Debian
+installation, fresh account enrollment and the resulting consumer mission
+were NOT RUN in this pass. D5, M1.3B, cross-service ordering and cross-UID
+graphical isolation keep separate qualification gates.
