@@ -318,6 +318,8 @@ already delivered or present in client buffers remains observable.
 
 ## LoopGolem preview qualification
 
+### Development-VM evidence
+
 The Integration VI-A Debian candidate selects LoopEnvironment
 `4e15b5b77ece9e7e3ebad72c1209e8a584ebbc32` for the bundled
 `desktop-preview/5` runtime. The Debian development VM ran 640 regression
@@ -333,7 +335,31 @@ the earlier uncertain Writer mutation.
 The preceding [LoopGolem graphical rehearsal](https://github.com/LoopGolem/loopgolem/blob/ba42d487e51c70d3923d09f6c4076f6f41489ff1/docs/integrations/consumer-preview-qualification.md)
 exercised this runtime with an existing independently authorized account.
 It confirmed the run-bound read-only Writer view, mediated operations and
-independent delivery of the native and text outputs. Clean Debian
-installation, fresh account enrollment and the resulting consumer mission
-were NOT RUN in this pass. D5, M1.3B, cross-service ordering and cross-UID
-graphical isolation keep separate qualification gates.
+independent delivery of the native and text outputs. The definitive
+candidate's offline package qualification was a separate pass. Clean
+Debian installation, fresh account enrollment and the consumer mission
+were outside those development-VM passes.
+
+### Clean consumer evidence
+
+On December 10, 2026, the maintainer installed the definitive candidate
+on a new Debian 13.7 amd64 GNOME guest and verified that it embedded
+LoopEnvironment `4e15b5b77ece9e7e3ebad72c1209e8a584ebbc32` and LoopGolem
+`ba42d487e51c70d3923d09f6c4076f6f41489ff1`. After fresh official account
+enrollment, an autonomous facilities dispatch mission exercised pinned
+source reads, live run-bound read-only Writer observation, and mediated
+Writer and workspace operations. It recorded four confirmed mutations
+with zero uncertain or refused mutations. Both artifacts were independently
+verified and exported. The owner accepted both outputs, recovered the
+accepted mission from history after reopening LoopGolem and exported the
+native document again with identical bytes.
+
+These results are maintainer-reported and were independently reviewed
+through screenshots by the technical collaborator. The published record
+contains the supplied observations. [Structured maintainer qualification](https://github.com/LoopGolem/loopgolem/blob/27cfce516fa287b92719358618558dbe0b4f466a/docs/integrations/evidence/integration-vi-a/maintainer-qualification.json)
+
+**LoopEnvironment PR #55 is GO for the bounded Debian preview runtime.**
+Merge it before LoopGolem PR #71. Integration VI-A is GO within the
+demonstrated functional scope. D5, M1.3B, cross-service ordering,
+cross-UID graphical isolation and interactive clean-Windows qualification
+retain their separate gates.
