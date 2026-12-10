@@ -224,6 +224,12 @@ The external client's activity view consumes authenticated lifecycle
 and receipt projections. Visual and Combined streaming require a
 separate binding from a desktop run to a read-only stream grant.
 
+Integration V adds an opt-in, run-bound Visual grant over the existing
+local stream format and digest-checked pages over owner-seeded sources.
+See the [run contract](design/LOOPSHELL_V0_8_D2D3_TASK_CONTRACT.md#seeded-workload-pages-and-run-observation).
+The Activity, D5 isolation, native takeover and cross-UID qualification
+tracks retain their separate boundaries.
+
 ### V0.9 — Observable Actuation
 
 Study and implement configurable actuation modes. The efficient mode uses native and semantic actions. The observable mode uses visually comprehensible graphical input where technically viable and authorized. Observer connections leave the selected mode unchanged. The interaction style conveys no operator identity or authority.

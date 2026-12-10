@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from secrets import token_hex
 import subprocess
+from time import monotonic, sleep
 from xml.etree import ElementTree
 
 from .adapter import Refused
@@ -17,6 +18,7 @@ LAUNCHER = '/usr/lib/libreoffice/program/oosplash'
 EXECUTABLE = '/usr/lib/libreoffice/program/soffice.bin'
 REGISTRY = '/etc/libreoffice/registry'
 APP_ID = 'libreoffice-writer'
+GTK_PLUGIN = '/usr/lib/libreoffice/program/libvclplug_gtk3lo.so'
 OFFICE = 'urn:oasis:names:tc:opendocument:xmlns:office:1.0'
 TEXT = 'urn:oasis:names:tc:opendocument:xmlns:text:1.0'
 MAX_DOCUMENT_BYTES = 262144
@@ -26,6 +28,7 @@ MAX_TEXT = 1600
 def available():
     return (os.environ.get('LOOPBRIDGE_WRITER_PROFILE') == '1'
             and Path(REGISTRY, 'main.xcd').is_file() and os.access(LAUNCHER, os.X_OK)
+            and Path(GTK_PLUGIN).is_file()
             and importlib.util.find_spec('uno') is not None)
 
 
@@ -177,11 +180,24 @@ class Writer:
             self.file_identity = inode
             self.desktop = None
 
-        def verify():
-            row, _ = self.document(pin=True)
-            return dict(app='writer', window=str(row['id']), document=self.file, verifier='sway_pid_and_uno_document_url')
+        return Prepared(send, self.confirm_launch)
 
-        return Prepared(send, lambda: wait_for(verify, timeout=18))
+    def confirm_launch(self):
+        deadline = monotonic() + 23
+        reason = 'writer_confirmation_unavailable'
+        while monotonic() < deadline:
+            if not self.running():
+                raise Refused('application_exited_during_launch')
+            try:
+                row, _ = self.document(pin=True)
+                return dict(app='writer', window=str(row['id']), document=self.file,
+                            verifier='sway_pid_and_uno_document_url')
+            except Refused as error:
+                reason = error.reason
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                reason = 'writer_confirmation_unavailable'
+            sleep(.15)
+        raise Refused(reason)
 
     def read(self):
         _, doc = self.document()

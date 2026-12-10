@@ -71,6 +71,8 @@ class MCPTests(unittest.TestCase):
         discovery = self.request('server/discover', _meta=meta)['result']
         self.assertEqual(discovery['resultType'], 'complete')
         self.assertEqual(discovery['supportedVersions'][0], MODERN)
+        self.assertEqual(discovery['ttlMs'], 0)
+        self.assertEqual(discovery['cacheScope'], 'private')
         unsupported = self.request('tools/list', _meta={PROTOCOL_META: '1900-01-01'})['error']
         self.assertEqual(unsupported['code'], -32022)
         self.assertIn(MODERN, unsupported['data']['supported'])

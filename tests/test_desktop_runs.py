@@ -16,6 +16,7 @@ from loopbridge.broker import Connection
 from loopbridge.identity import Identities
 from loopbridge.mission_runtime import MissionRuntime
 from loopbridge.protocol import Fault
+from loopbridge.presentation import Presentation
 from loopbridge.service import Journal
 
 
@@ -44,7 +45,7 @@ class DesktopRuns(unittest.TestCase):
     def setUp(self):
         self.enroll(artifact='synthetic.txt', artifact_delivery=True)
 
-    def enroll(self, *, supervised=False, **delivery):
+    def enroll(self, *, supervised=False, presentation=None, **delivery):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
@@ -59,7 +60,7 @@ class DesktopRuns(unittest.TestCase):
                                   **delivery, **actors)
         self.broker = DesktopRunBroker(Identities(), {'desktop': self.adapter}, os.getuid(), Journal(self.root),
                                        profile=self.profile, runtime=MissionRuntime(120), verifiers=verifiers,
-                                       state=self.root, session_id='private', workspace=self.root)
+                                       state=self.root, session_id='1' * 16, workspace=self.root, presentation=presentation)
         self.connections = {role: Connection(os.getuid()) for role in roles}
         for role in roles:
             self.call(role, 'auth', credential=credentials[role])
@@ -94,6 +95,53 @@ class DesktopRuns(unittest.TestCase):
         result = self.call('observer', 'run.result', run_id=cancelled['id'])
         self.assertEqual(result['delegation']['source_manifest'], source)
         self.assertEqual(result['delegation']['supervision'], 'supervised')
+
+    def test_source_read_pages_preserve_utf8_and_recheck_pinned_bytes(self):
+        source = ('a' * 1023 + 'é' + 'b' * 3500).encode()
+        digest = sha256(source).hexdigest()
+        self.enroll(artifact_manifest=('report.txt',), source_manifest={'records.csv': digest})
+        path = self.root / 'records.csv'
+        path.write_bytes(source)
+        def read(offset, name='records.csv'):
+            return self.call('executor', 'run.tool', run_id=self.started['id'],
+                             generation=self.started['generation'], request_id=token_hex(16),
+                             tool='source_read_page', arguments={'path': name, 'offset': offset})
+        offset = 0
+        output = bytearray()
+        while offset is not None:
+            page = read(offset)
+            self.assertEqual(page['sha256'], digest)
+            self.assertEqual(page['bytes'], len(source))
+            output.extend(page['text'].encode())
+            offset = page['next_offset']
+        self.assertEqual(output, source)
+        with self.assertRaisesRegex(Fault, 'invalid_source_page'):
+            read(1024)
+        with self.assertRaisesRegex(Fault, 'invalid_source_page'):
+            read(0, 'other.csv')
+        path.write_bytes(source + b'!')
+        with self.assertRaisesRegex(Fault, 'source_changed'):
+            read(0)
+
+    def test_visual_binds_only_observer_and_closes_without_affecting_execution(self):
+        session = '1' * 16
+        visual = Presentation(session, helper=Path('/bin/true'))
+        self.enroll(visual=True, presentation=visual, artifact_manifest=('report.txt',))
+        run = self.started['id']
+        args = dict(run_id=run, environment_id=self.profile.environment_id, session_id=session)
+        with self.assertRaisesRegex(Fault, 'denied'):
+            self.call('executor', 'run.visual.open', **args)
+        with self.assertRaisesRegex(Fault, 'denied'):
+            self.call('observer', 'run.visual.open', **(args | {'environment_id': '0' * 32}))
+        frame = self.call('observer', 'run.visual.open', **args)
+        self.assertEqual((frame['run_id'], frame['privateId'], frame['input']), (run, session, False))
+        self.assertFalse(self.broker.session.permits('observer', 'desktop.control', 'app:editor'))
+        self.assertEqual(self.status()['generation'], self.started['generation'])
+        self.broker.disconnect(self.connections['observer'])
+        self.assertEqual(visual.streams[frame['stream']].state, 'closed')
+        self.call('supervisor', 'run.visual.revoke', run_id=run)
+        self.assertTrue(self.broker.ledger.runs[run]['visual_revoked'])
+        self.assertEqual(self.broker.ledger.runs[run]['state'], 'running')
 
     def test_instance_rejects_changed_source_before_startup(self):
         from loopbridge.private_session import Instance

@@ -39,6 +39,13 @@ class RunMCP(Server):
         self.attempts = 0
         self.calls = []
 
+    def request(self, method, params, modern=False):
+        if method == 'resources/list':
+            return dict(resources=[])
+        if method == 'resources/read':
+            raise RpcError(-32002, 'resource_unavailable')
+        return super().request(method, params, modern)
+
     def list_tools(self, *, session=None):
         return [dict(name=name, description=row['description'], inputSchema=dict(
             type='object', properties=row['arguments'], required=list(row['arguments']), additionalProperties=False),
@@ -89,10 +96,10 @@ class RunMCP(Server):
                     tool_calls=self.calls)
 
 
-def run_turn(root, login, model, operator, run, objective, profile, context):
+def run_turn(root, login, model, operator, run, objective, profile, context, *, effort='low'):
     limit = min(72, profile['call_limit'] - run['calls'])
     gateway = RunMCP(operator, run, context, profile, limit)
-    return codex.run(root, login, model, objective, gateway, output_bytes=1048576, instructions=INSTRUCTIONS)
+    return codex.run(root, login, model, objective, gateway, output_bytes=1048576, instructions=INSTRUCTIONS, effort=effort)
 
 
 def demonstrate(root, login, model, seconds):

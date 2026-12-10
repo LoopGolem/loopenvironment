@@ -167,6 +167,7 @@ def main():
     parser.add_argument('--adapter', choices=('codex', 'deterministic'), required=True)
     parser.add_argument('--auth-file', type=Path)
     parser.add_argument('--model')
+    parser.add_argument('--effort', choices=('low', 'medium', 'high'), default='low')
     parser.add_argument('--seconds', type=int, default=165)
     parser.add_argument('--wait-seconds', type=int, default=600)
     args = parser.parse_args()
@@ -181,7 +182,7 @@ def main():
         login = check_auth(args.auth_file)
 
         def adapter(root, operator, run, objective, profile, context):
-            return run_turn(root, login, args.model, operator, run, objective, profile, context)
+            return run_turn(root, login, args.model, operator, run, objective, profile, context, effort=args.effort)
     else:
         adapter = deterministic_turn
     credential = read_private(args.credential_file).strip()

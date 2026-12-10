@@ -11,6 +11,8 @@ import stat
 
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,79}')
 MAX_TEXT = 3000
+MAX_SOURCE = 32768
+MAX_SEEDED_BYTES = 65536
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 NO_REPLACE = 1
 
@@ -133,8 +135,8 @@ class Workspace:
                         raise OSError('workspace_read_changed')
         return data
 
-    def prepare(self, name, text):
-        if len(text.encode('utf-8')) > MAX_TEXT:
+    def prepare(self, name, text, *, limit=MAX_TEXT):
+        if len(text.encode('utf-8')) > limit:
             raise ValueError('workspace_size_limit')
         *parts, _ = self.components(name)
         try:
@@ -149,8 +151,8 @@ class Workspace:
             pass
         return name, text
 
-    def write(self, path, text):
-        self.prepare(path, text)
+    def write(self, path, text, *, limit=MAX_TEXT):
+        self.prepare(path, text, limit=limit)
         temporary = '.bridge-' + secrets.token_hex(12)
         with self.parent(path) as (parent, name):
             fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
